@@ -74,20 +74,28 @@ const tally = (rep) => {
 const tb = tally({ results: [...(before.results ?? []), ...(rb?.results ?? [])] });
 const ta = tally({ results: [...(after.results ?? []), ...(ra?.results ?? [])] });
 L.push('## Checks', '', '| Check | Failing before | Failing after | Change |', '|---|---|---|---|');
+const cleanNew = [];
+const cleanGone = [];
 for (const check of [...new Set([...tb.keys(), ...ta.keys()])].sort()) {
   const b = tb.get(check);
   const a = ta.get(check);
   const fmt = (t) => (t ? `${t.fail}/${t.total}` : 'not run');
   const change = !b || !a ? 'not comparable' : a.fail < b.fail ? 'better' : a.fail > b.fail ? 'worse' : 'same';
-  if (b?.fail || a?.fail || !b || !a) L.push(`| ${check} | ${fmt(b)} | ${fmt(a)} | ${change} |`);
+  if (b?.fail || a?.fail) L.push(`| ${check} | ${fmt(b)} | ${fmt(a)} | ${change} |`);
+  else if (!b) cleanNew.push(check);
+  else if (!a) cleanGone.push(check);
 }
-L.push('', 'Checks with no failure before or after are omitted.', '');
+L.push('', 'Checks with no failure on either side are omitted.');
+if (cleanNew.length) L.push(`Checks run only in the after pass, no failure: ${cleanNew.join(', ')}.`);
+if (cleanGone.length) L.push(`Checks run only in the before pass, no failure: ${cleanGone.join(', ')}.`);
+L.push('');
 
 // Image sizes and lab metrics in plain numbers
 const imgSum = (rep) => (rep?.results ?? []).filter((r) => r.check === 'images-size' && r.data).reduce((s, r) => ({ unsized: s.unsized + (r.data.unsized ?? 0), css: s.css + (r.data.css ?? 0), total: s.total + Object.values(r.data).reduce((x, y) => x + y, 0) }), { unsized: 0, css: 0, total: 0 });
 const ib = imgSum(before);
 const ia = imgSum(after);
-if (ib.total || ia.total) L.push(`- Images with no reserved size: ${ib.unsized}/${ib.total} → ${ia.unsized}/${ia.total} (sized only by CSS, unverified: ${ib.css} → ${ia.css})`);
+const imgFmt = (t, k) => (t.total ? `${t[k]}/${t.total}` : 'not measured');
+if (ib.total || ia.total) L.push(`- Images with no reserved size: ${imgFmt(ib, 'unsized')} → ${imgFmt(ia, 'unsized')} (sized only by CSS, unverified: ${imgFmt(ib, 'css')} → ${imgFmt(ia, 'css')})`);
 if (rb && ra) {
   for (const p of ra.pages ?? []) {
     const q = rb.pages?.find((x) => x.url === p.url);
