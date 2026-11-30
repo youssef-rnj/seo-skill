@@ -11,13 +11,13 @@ The score is this skill's own audit metric: it is not a Google score and does no
 
 | Step | Output |
 |---|---|
-| 1. Audit (read only) | Internal score /100 (technical 22, content 23, on-page 20, schema 10, performance 10, AI readiness 10, images 5) with a fixed rubric, critical-issue caps, and findings that each carry evidence, source and confidence |
+| 1. Audit (read only) | Internal score /100 (technical 22, content 23, on-page 20, schema 10, performance 10, AI readiness 10, images 5) computed by a script from timestamped evidence files (rubric v3): same evidence, same score. Measured and judged findings are kept apart |
 | 2. Technical fixes | Canonical host and 301s, robots.txt with crawler rules, sitemap with real `lastmod`, security headers, images, titles and descriptions, JSON-LD; high-impact changes with a rollback plan |
-| 3. AI search | Crawler access by purpose, Google's AI controls, Bing, content that is easy to quote; every item labelled Official / Practice / Experimental |
+| 3. AI search | Crawler access tested in robots.txt and at the server for each documented crawler, Google's AI controls, Bing, content that is easy to quote, optional citation panel across Claude, ChatGPT, Perplexity and Gemini; every item labelled Official / Practice / Experimental |
 | 4. Search tools | Search Console, Bing Webmaster, Google Business Profile, Bing Places, Apple Business Connect |
 | 5. Content plan | Research, one brief per service, a merged plan, a "to verify" list (drafts only) |
 | 6. Visibility kit | Identity block, directories, Google Posts, review-request message |
-| 7. Report | Before/after score, changes, next actions, dated log |
+| 7. Report | Before/after tables generated from the two evidence sets (score, checks, crawlers, citations), changes, next actions, dated log |
 
 ## Safety and evidence rules built in
 
@@ -52,7 +52,10 @@ folder after cloning the new one, so Claude does not load two copies.
 
 **Claude.ai:** zip the folder and upload it under Settings → Capabilities → Skills (menu names may change).
 
-**Optional:** `scripts/seo-check.mjs` needs Node.js 18 or newer and nothing else.
+**Scripts:** `scripts/seo-check.mjs`, `seo-score.mjs` and `seo-diff.mjs` need Node.js 18 or newer and
+nothing else. The optional `seo-render.mjs` (Lighthouse, screenshots) and `seo-citations.mjs` (Claude
+API) need `npm install` in the skill folder once; `seo-render.mjs` uses the installed Google Chrome.
+Run the tests with `npm test`.
 
 ## Use
 
@@ -67,7 +70,11 @@ Or paste `templates/PROMPT.md` after filling the brackets.
 Collect evidence without Claude (read-only GET requests):
 
 ```bash
-node scripts/seo-check.mjs https://example.com --hosts --links
+node scripts/seo-check.mjs https://example.com --hosts --links --ai-bots --out check.json
+node scripts/seo-render.mjs https://example.com/ --out render.json          # optional, after npm install
+node scripts/seo-score.mjs --check check.json --render render.json --md
+node scripts/seo-diff.mjs --before check-old.json --after check.json         # before/after tables
+node scripts/seo-citations.mjs --domain example.com --prompts seo/prompts.md # dry run; --yes makes billed calls
 ```
 
 ## Contents
@@ -75,8 +82,8 @@ node scripts/seo-check.mjs https://example.com --hosts --links
 ```
 SKILL.md                    workflow and rules (loaded on every use)
 references/
-  audit-scoring.md          evidence rules, finding format, scoring v2 rubric, critical flags
-  validation.md             automated / browser / external checks, before-after
+  audit-scoring.md          evidence rules, measured vs judged findings, rubric v3 rule table, critical flags
+  validation.md             check ids, render pass, citation panel, external tools, before-after
   change-safety.md          procedure and rollback for high-impact changes
   technical.md              hosts, redirects, robots, sitemap, rendering, headers, performance
   onpage-schema.md          titles, descriptions, headings, Open Graph, JSON-LD by page type
@@ -87,11 +94,20 @@ references/
   migration.md              moving off an old site or platform without losing SEO
 templates/
   PROMPT.md                 copy-paste prompt
-  audit-report.md           audit report skeleton
+  audit-report.md           audit report skeleton with before/after, crawler grid, citations
+  facts.md                  official facts with the machine-readable block read by --facts
+  prompts.md                citation panel questions
   nextjs/                   robots.ts, sitemap.ts, jsonld.tsx, next.config snippet
   static/                   robots.txt, llms.txt, seo.js (Vite/React prerender), nginx-seo.conf
 scripts/
-  seo-check.mjs             zero-dependency evidence collector (Node 18+)
+  seo-check.mjs             evidence collector, no dependencies (Node 18+)
+  seo-render.mjs            optional: raw vs rendered, Lighthouse median, CLS culprits, screenshots, CrUX
+  seo-score.mjs             score from evidence files (rubric v3)
+  seo-diff.mjs              before/after report from two evidence sets
+  seo-citations.mjs         optional, billed: AI citation panel
+  lib/                      shared helpers (http, html, robots, facts, rubric)
+  test/                     node:test suite with a local fixture site and API mocks
+package.json                optional dependencies for seo-render and seo-citations; npm test
 ```
 
 ## License

@@ -64,3 +64,18 @@ A crawler follows only the most specific group naming it; check the final robots
       with the sitemap; never scored, never presented as a ranking or citation factor.
 - [ ] **[Experimental] AI-training preference signals** (IETF aipref, `__usage_ai-training`): Anthropic
       honours them from 2026-10-30; Google announced support for early 2027. Mention as an option only.
+
+## Measuring AI visibility
+
+- [ ] **Crawler access, measured**: `seo-check.mjs --ai-bots` compares what each search and answer crawler's
+      user agent receives with what a browser receives (catches firewall or CDN bot rules). Indicative: it
+      cannot see rules that verify crawler IP ranges.
+- [ ] **Citation panel** (`scripts/seo-citations.mjs`, optional, billed per call): 10–20 fixed questions in
+      `seo/prompts.md` (`templates/prompts.md`), real questions clients ask, written with the owner; never
+      questions that name the brand unless measuring brand queries on purpose. Each question runs 3 times per
+      engine with web search (Claude, OpenAI, Perplexity, Gemini, whichever keys exist). Report the
+      citation rate and mention rate per engine and the domains cited instead.
+- Rules: ask before running (cost); keep the same questions, engines, models and repeats for before and
+  after; state the model names and dates; never promise a rate; effects take weeks. Monthly tracking can
+  also come from a paid citation tracker if cheaper than running the panel; check current prices on the
+  vendor's own page before quoting them.

@@ -1,56 +1,88 @@
 # SEO audit — [site]
 
-- Date: [YYYY-MM-DD HH:MM timezone] · Scoring: v2 (`references/audit-scoring.md`)
-- Scope: [pages crawled N / found in sitemap M; code read: yes/no; branch/commit]
-- Tools and access: [curl, scripts/seo-check.mjs, browser 375 px, Rich Results Test, PageSpeed Insights,
-  Search Console: yes/no, Bing Webmaster: yes/no, field data (CrUX): yes/no]
+- Passes: before [YYYY-MM-DD HH:MM tz] · after [YYYY-MM-DD HH:MM tz, or "single pass"]
+- Versions: seo-check [x.y.z] · seo-render [x.y.z / not run] · rubric v3 · Lighthouse [version / not run]
+- Measurement profile: [Lighthouse mobile default, N runs, median] · field data (CrUX): [yes / unavailable / not run]
+- Scope: [N sitemap URLs checked of M; render pass on: list; code read: yes/no, commit]
+- Access: Search Console [yes/no] · Bing Webmaster [yes/no] · Google Business Profile [yes/no]
 
-The score below is an internal audit metric, not a Google score; it does not predict rankings.
+Every number says where it comes from: **measured** (scripts, tools) or **judged** (auditor's reading).
+The score is an internal audit metric, not a Google score; it does not predict rankings or traffic.
 
-## Score: [NN]/100
+## 1. Score
 
-[Critical flags, if any: "Capped at 49 because: …"]
+| | Before | After | Change |
+|---|---|---|---|
+| Score (rubric v3) | [NN/100] | [NN/100] | [+N] |
 
-| Category | Weight | Effective weight | Score /100 | Weighted | Notes |
-|---|---|---|---|---|---|
-| Technical | 22 | | | | |
-| Content | 23 | | | | |
-| On-page | 20 | | | | |
-| Structured data | 10 | | | | |
-| Performance | 10 | | | | [field or lab data] |
-| AI-search readiness | 10 | | | | |
-| Images | 5 | | | | |
+[If a critical flag caps the score: "Capped at 49 because: …". If the rubric differs between passes:
+"Not comparable: before re-scored with v3" or "not comparable".]
 
-## Investigate first
+| Category | Weight | Before | After | Notes |
+|---|---|---|---|---|
+| Technical | 22 | | | |
+| Content (judged) | 23 | | | [not scored if not reviewed] |
+| On-page | 20 | | | |
+| Structured data | 10 | | | |
+| Performance | 10 | | | [lab / field / not scored] |
+| AI-search readiness | 10 | | | |
+| Images | 5 | | | |
 
-[Probable or low-confidence critical/high findings, with what would confirm them.]
+## 2. Checks (from `seo-diff.mjs`)
 
-## Findings (sorted by points)
+| Check | Before | After | Evidence |
+|---|---|---|---|
+| [e.g. Images with no reserved size] | [95/116] | [0/116] | [evidence/check-after.json] |
+| [e.g. Median lab CLS, /services/x] | [0.24] | [0.03] | [evidence/render-after.json] |
 
-### [TECH-001] [short title]
-- Status: Confirmed · Severity: high · Confidence: High · Points: [x.x]
+## 3. AI and search crawlers
+
+| Crawler | Purpose | robots.txt (before → after) | Server answer (before → after) |
+|---|---|---|---|
+| OAI-SearchBot | search | [0/25 blocked → 0/25] | [5/5 like a browser → …] |
+| [one row per crawler from the grid] | | | |
+
+Server answers are tested with user-agent strings only; firewalls that verify IP ranges may differ.
+
+## 4. AI citations (panel, if run)
+
+| Engine (model) | Cited before | Cited after | Mentioned before | Mentioned after |
+|---|---|---|---|---|
+| [claude (claude-opus-5-5)] | [2/30] | [6/30] | | |
+
+Panel: [N questions × 3 runs, dates]. AI answers vary between runs and effects take weeks; read the
+rates, not single answers. Domains cited instead: [top 5].
+
+## 5. Findings (sorted by points)
+
+### [TECH-soft-404] [short title]
+- Source: measured · Status: Confirmed · Severity: high · Confidence: High · Points: [x.x]
 - URL(s): [...]
 - Evidence: [verbatim status line / header / HTML excerpt / file:line]
-- Source: [tool] · Observed: [timestamp]
+- Source tool: [seo-check.mjs 2.0.0] · Observed: [timestamp]
 - Expected: [... (official source URL if a search-engine rule)] · Actual: [...]
 - Impact: [...]
 - Fix: [...] · Change safety: [low / high-impact → references/change-safety.md]
 - Validation: [command or tool and the expected result]
 
-## Recommendations and opportunities
+## 6. What changed and what waits
 
-[Not defects; no points deducted.]
+- Changes: [commits / PRs, with dates]
+- Waiting for the owner: [Search Console, Google Business Profile, text approvals…]
 
-## Needs external check
+## 7. Investigate first, recommendations, external checks, limitations
 
-[What needs Search Console, Bing, Google Business Profile, field data or the owner, and why.]
+- Investigate first: [probable critical/high findings and what would confirm them]
+- Recommendations and opportunities (no points): [...]
+- Needs external check: [what, why, who]
+- Limitations: [pages not crawled, no access, lab-only data, scripts not run and why]
 
-## Limitations
+## Annex: evidence
 
-[What was not checked and why: pages not crawled, blocked by login, no tool access, lab-only data.]
-
-## Checks run
-
-| Check | Result | Evidence |
+| File | Tool | SHA-256 |
 |---|---|---|
-| [e.g. redirect chains on 4 host variants] | Passed / Failed / Not run ([reason]) | [file or output] |
+| [evidence/check-after.json] | [seo-check 2.0.0] | [first 12 chars…] |
+
+| Check | Result |
+|---|---|
+| [e.g. render pass on 5 pages] | Passed / Failed / Not run ([reason]) |
