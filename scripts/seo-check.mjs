@@ -398,7 +398,7 @@ for (const key of ['title', 'description']) {
   const byValue = new Map();
   for (const p of pages) if (p[key]) byValue.set(p[key], [...(byValue.get(p[key]) || []), p.url]);
   for (const [value, urls] of byValue)
-    if (urls.length > 1) add(`duplicate-${key}`, urls.join(' , '), 'fail', `"${value.slice(0, 80)}" on ${urls.length} pages${urls.some((u) => urls.some((v) => alternatesOf(u).has(v))) ? ' (includes language versions of the same page: metadata not translated)' : ''}`);
+    if (urls.length > 1) add(`duplicate-${key}`, urls.join(' , '), 'fail', `"${value.slice(0, 80)}" on ${urls.length} pages${urls.some((u) => urls.some((v) => v !== u && alternatesOf(u).has(v))) ? ' (includes language versions of the same page: metadata not translated)' : ''}`);
 }
 // Near-duplicate main text between indexable, self-canonical pages (5-word shingles, ≥ 90 % similar, ≥ 50 words).
 {
@@ -467,6 +467,11 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
 if (flag('--hosts')) {
   const host = first.host.replace(/^www\./, '');
   const variants = [`http://${host}/`, `http://www.${host}/`, `https://${host}/`, `https://www.${host}/`];
+  // Where the canonical home really ends (a multilingual site may send / to /fr/ or /nl): every variant must
+  // reach that same page with at most one extra hop (the host or protocol redirect).
+  const homeTrace = await trace(`${first.origin}/`);
+  const homeFinal = homeTrace.final?.status === 200 ? homeTrace.final.url : `${first.origin}/`;
+  const homeHops = homeTrace.final?.status === 200 ? homeTrace.hops.length : 1;
   for (const v of variants) {
     const t = await trace(v);
     const chain = chainText(t);
@@ -474,7 +479,7 @@ if (flag('--hosts')) {
       add('host-variant', v, 'fail', t.error || chain);
       continue;
     }
-    const ok = t.final.status === 200 && t.final.url === first.origin + '/' && t.hops.length <= 2;
+    const ok = t.final.status === 200 && t.final.url === homeFinal && t.hops.length <= homeHops + 1;
     add('host-variant', v, ok ? 'pass' : 'fail', chain, { data: { reachesHome: t.final.status === 200 } });
     if (temporaryHops(t).length) add('redirect-temporary', v, 'fail', `host redirect uses ${temporaryHops(t).map((h) => h.status).join(', ')} instead of 301/308: ${chain}`);
   }

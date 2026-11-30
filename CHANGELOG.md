@@ -42,6 +42,8 @@ scores are not comparable with older ones without re-scoring the old evidence.
 - CrUX API key moved from the URL query to a header; provider error messages are redacted before being
   printed or saved.
 - `sitemap-url` applied to command-line URLs that were not in the sitemap.
+- `host-variant` failed on every variant of a multilingual site whose home redirects to a language page
+  (`/` → `/nl`); variants now must reach the same page as the canonical home, with at most one extra hop.
 
 ### Changed
 - `h1` (information) replaced by `headings`.
