@@ -1,0 +1,75 @@
+// Technology detection from public signals (HTML markers, headers). Each detection keeps the signal that
+// triggered it, so the report can show why. Used to pick platform guidance (references/platforms.md) and
+// a few adapted checks (sitemap locations, JavaScript-only rendering). Never conclusive: a site can hide
+// or fake these markers.
+
+const SIGNS = [
+  // [name, kind, test(html, headers) → evidence string or null]
+  ['Next.js', 'framework', (h, hd) => (/\/_next\/static\//.test(h) ? '/_next/static/ assets' : /x-nextjs|next\.js/i.test(`${hd['x-powered-by'] || ''} ${Object.keys(hd).join(' ')}`) ? 'x-nextjs-* / x-powered-by header' : null)],
+  ['Next.js App Router', 'framework-mode', (h) => (/self\.__next_f\.push/.test(h) ? 'self.__next_f (React Server Components payload)' : null)],
+  ['Next.js Pages Router', 'framework-mode', (h) => (/id="__NEXT_DATA__"/.test(h) ? '__NEXT_DATA__ script' : null)],
+  ['Nuxt', 'framework', (h) => (/__NUXT__|\/_nuxt\//.test(h) ? '__NUXT__ or /_nuxt/ assets' : null)],
+  ['Gatsby', 'framework', (h) => (/id="___gatsby"/.test(h) ? '#___gatsby root' : null)],
+  ['Astro', 'framework', (h) => (/<astro-island\b|\/_astro\//.test(h) ? 'astro-island or /_astro/ assets' : null)],
+  ['SvelteKit', 'framework', (h) => (/__sveltekit|\/_app\/immutable\//.test(h) ? '/_app/immutable/ assets' : null)],
+  ['Remix', 'framework', (h) => (/__remixContext/.test(h) ? '__remixContext' : null)],
+  ['Angular', 'framework', (h) => (/\sng-version="/.test(h) ? 'ng-version attribute' : null)],
+  ['Vite', 'build', (h) => (/<script[^>]+type="module"[^>]+src="\/assets\/index-[\w-]+\.js"/.test(h) ? '/assets/index-*.js module bundle' : null)],
+  ['WordPress', 'cms', (h, hd) => (/\/wp-content\/|\/wp-includes\//.test(h) ? '/wp-content/ or /wp-includes/ paths' : /api\.w\.org/.test(hd.link || '') ? 'Link: api.w.org header' : null)],
+  ['Drupal', 'cms', (h, hd) => (/Drupal/i.test(hd['x-generator'] || '') || /\/sites\/default\/files\//.test(h) ? 'x-generator or /sites/default/files/' : null)],
+  ['Joomla', 'cms', (h) => (/\/media\/jui\/|\/components\/com_/.test(h) ? 'Joomla asset paths' : null)],
+  ['Shopify', 'cms', (h) => (/cdn\.shopify\.com|Shopify\.theme/.test(h) ? 'cdn.shopify.com' : null)],
+  ['Wix', 'cms', (h, hd) => (/static\.wixstatic\.com/.test(h) || hd['x-wix-request-id'] ? 'wixstatic.com or x-wix-request-id' : null)],
+  ['Squarespace', 'cms', (h) => (/static1\.squarespace\.com/.test(h) ? 'static1.squarespace.com' : null)],
+  ['Webflow', 'cms', (h) => (/data-wf-page=|webflow\.js/.test(h) ? 'data-wf-page attribute' : null)],
+  ['Odoo', 'cms', (h) => (/\/web\/assets\/|data-oe-model=/.test(h) ? '/web/assets/ or data-oe-model' : null)],
+  ['Ghost', 'cms', (h) => (/content="Ghost \d/.test(h) ? 'generator Ghost' : null)],
+  // WordPress SEO and translation plugins: they decide titles, canonicals, sitemaps and hreflang.
+  ['Yoast SEO', 'seo-plugin', (h) => (/This site is optimized with the Yoast SEO|yoast-schema-graph/.test(h) ? 'Yoast comment or schema graph' : null)],
+  ['Rank Math', 'seo-plugin', (h) => (/Search Engine Optimization by Rank Math|rank-math/.test(h) ? 'Rank Math comment' : null)],
+  ['All in One SEO', 'seo-plugin', (h) => (/All in One SEO|aioseo/.test(h) ? 'AIOSEO comment' : null)],
+  ['SEOPress', 'seo-plugin', (h) => (/seopress/i.test(h) ? 'seopress marker' : null)],
+  ['WPML', 'i18n-plugin', (h) => (/wpml|sitepress-multilingual/i.test(h) ? 'WPML marker' : null)],
+  ['Polylang', 'i18n-plugin', (h) => (/polylang|pll_/i.test(h) ? 'Polylang marker' : null)],
+  ['TranslatePress', 'i18n-plugin', (h) => (/translatepress|trp-language/i.test(h) ? 'TranslatePress marker' : null)],
+  ['Weglot', 'i18n-plugin', (h) => (/weglot/i.test(h) ? 'Weglot marker' : null)],
+  // Hosting and CDN (affect headers, caching and bot protection).
+  ['Cloudflare', 'cdn', (h, hd) => (hd['cf-ray'] ? 'cf-ray header' : null)],
+  ['Vercel', 'host', (h, hd) => (hd['x-vercel-id'] ? 'x-vercel-id header' : null)],
+  ['Netlify', 'host', (h, hd) => (hd['x-nf-request-id'] ? 'x-nf-request-id header' : null)],
+];
+
+const headerObject = (headers) => {
+  if (!headers) return {};
+  if (typeof headers.forEach === 'function' && !(headers instanceof Map) && !Array.isArray(headers)) {
+    const o = {};
+    headers.forEach((v, k) => (o[k.toLowerCase()] = v));
+    return o;
+  }
+  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+};
+
+// Returns { detected: [{ name, kind, evidence }], generator, server, stack: 'nextjs'|'wordpress'|'spa'|'static-or-other' }.
+export function detectTech(html = '', headers = {}, generator) {
+  const hd = headerObject(headers);
+  const detected = [];
+  for (const [name, kind, test] of SIGNS) {
+    const evidence = test(html, hd);
+    if (evidence) detected.push({ name, kind, evidence });
+  }
+  if (generator) {
+    const g = generator.toLowerCase();
+    for (const [name, re] of [['WordPress', /wordpress/], ['Drupal', /drupal/], ['Joomla', /joomla/], ['Hugo', /hugo/], ['Jekyll', /jekyll/], ['Ghost', /ghost/], ['Wix', /wix/], ['Webflow', /webflow/]])
+      if (re.test(g) && !detected.some((d) => d.name === name)) detected.push({ name, kind: ['Hugo', 'Jekyll'].includes(name) ? 'generator' : 'cms', evidence: `generator "${generator}"` });
+  }
+  const names = new Set(detected.map((d) => d.name));
+  const stack = names.has('WordPress') ? 'wordpress' : names.has('Next.js') ? 'nextjs' : detected.some((d) => d.kind === 'cms') ? 'other-cms' : clientOnly(html) ? 'spa' : 'static-or-other';
+  return { detected, generator: generator || null, server: hd.server || null, poweredBy: hd['x-powered-by'] || null, stack };
+}
+
+// An almost empty body with a script bundle: the page is built in the browser (client-side rendering).
+export function clientOnly(html = '') {
+  const body = html.match(/<body\b[\s\S]*?<\/body>/i)?.[0] ?? '';
+  const text = body.replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<noscript\b[\s\S]*?<\/noscript>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.split(' ').filter((w) => /\p{L}{2,}/u.test(w)).length < 30 && /<script\b[^>]*\bsrc=/i.test(html);
+}

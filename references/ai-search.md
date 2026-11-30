@@ -65,17 +65,62 @@ A crawler follows only the most specific group naming it; check the final robots
 - [ ] **[Experimental] AI-training preference signals** (IETF aipref, `__usage_ai-training`): Anthropic
       honours them from 2026-10-30; Google announced support for early 2027. Mention as an option only.
 
+## What the scripts check for AI search
+
+Each line names the check and its evidence level. None of them is a documented AI ranking factor: they
+remove obstacles (access, indexing, attribution) and make facts consistent.
+
+| Topic | Check | Level |
+|---|---|---|
+| Crawlability by search and answer crawlers | `ai-robots`, `ai-access` (`--ai-bots`) | [Official] access rules of each operator |
+| Indexability and snippet use | `indexable`, `snippet`, `data-nosnippet` | [Official] Google AI features follow Search eligibility |
+| Content present without JavaScript | `raw-text`, `render-text`, `render-links` | [Practice] most AI crawlers do not run JavaScript (operators document no rendering) |
+| Entity consistency (name, address, phone, profiles) | `facts-*` with `--facts seo/facts.md` | [Practice] |
+| Structured data valid and complete | `json-ld`, `json-ld-required` | [Official] for Google rich results; [Practice] for AI answers |
+| Author and date attribution | `article-markup` (structured data) + judged review of the visible byline | [Practice] (Google recommends author markup) |
+| Semantic HTML | `headings`, `semantic-main` (information) | [Practice] |
+| Internal linking | `internal-link` (`--links`), `render-links` | [Official] links are how crawlers discover pages |
+| Sources cited by the content | `external-link` (`--external`) finds dead sources; whether claims are sourced is judged | [Practice] |
+| Factual accuracy | Judged only: every figure and claim traced to `seo/facts.md` or an official source | [Practice] |
+
 ## Measuring AI visibility
 
 - [ ] **Crawler access, measured**: `seo-check.mjs --ai-bots` compares what each search and answer crawler's
       user agent receives with what a browser receives (catches firewall or CDN bot rules). Indicative: it
       cannot see rules that verify crawler IP ranges.
+- [ ] **Crawler visits, measured from logs**: `seo-logs.mjs access.log` counts requests per crawler (claimed
+      user agent) and their status codes. Many 403/429 for a search crawler = it is being refused.
+- [ ] **AI referral traffic, where measurable**:
+  - [Official] ChatGPT search adds `utm_source=chatgpt.com` to links it shows
+    (help.openai.com, "Publishers and Developers FAQ"); `seo-logs.mjs` and analytics can count it.
+  - [Practice] Other assistants are visible only through the Referer (perplexity.ai, copilot.microsoft.com,
+    gemini.google.com, claude.ai…). In GA4: Reports → Acquisition → Traffic acquisition, filter "Session
+    source" matching those hosts (a regular expression on the source dimension), or the server logs.
+  - Many apps send no Referer: AI referrals are a **lower bound**. Google AI Overviews / AI Mode clicks are
+    counted as Google organic in Search Console (not separable); Bing Webmaster's AI Performance report shows
+    Copilot citations.
 - [ ] **Citation panel** (`scripts/seo-citations.mjs`, optional, billed per call): 10–20 fixed questions in
       `seo/prompts.md` (`templates/prompts.md`), real questions clients ask, written with the owner; never
       questions that name the brand unless measuring brand queries on purpose. Each question runs 3 times per
       engine with web search (Claude, OpenAI, Perplexity, Gemini, whichever keys exist). Report the
       citation rate and mention rate per engine and the domains cited instead.
-- Rules: ask before running (cost); keep the same questions, engines, models and repeats for before and
-  after; state the model names and dates; never promise a rate; effects take weeks. Monthly tracking can
+- [ ] **Brand mentions elsewhere**: no free source measures them reliably. Report only what a named tool
+      shows (with its date), or what the citation panel recorded; never estimate.
+- Rules: ask before running anything billed; keep the same questions, engines, models and repeats for before
+  and after; state the model names and dates; never promise a rate; effects take weeks. Monthly tracking can
   also come from a paid citation tracker if cheaper than running the panel; check current prices on the
   vendor's own page before quoting them.
+
+## Verified vs experimental, in one table
+
+| Recommendation | Level |
+|---|---|
+| Allow search and answer crawlers; keep pages indexable and snippets allowed | [Official] |
+| Bing Webmaster Tools set up (Copilot grounding) | [Official] |
+| Server-rendered main content and links | [Practice] |
+| Consistent business facts and `sameAs` profiles | [Practice] |
+| Named authors, dates, sources in the text | [Practice] |
+| Answer-first writing, short citable facts | [Practice] |
+| FAQPage markup for AI answers | [Experimental] (no Google rich result since 2026-05-07; no AI engine documents using it) |
+| `llms.txt` | [Experimental]; never scored, never a requirement |
+| AI-training preference signals (aipref) | [Experimental] / owner's decision |

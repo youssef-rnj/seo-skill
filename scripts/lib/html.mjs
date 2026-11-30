@@ -66,6 +66,64 @@ export function classifyImage(a) {
   return 'unsized';
 }
 
+// Text without the page chrome: <main> when present, else <body> minus header, nav, footer and aside.
+// Used for duplicate-content and language detection, where menus and footers would blur the result.
+export function mainText(html) {
+  const main = html.match(/<main\b[\s\S]*?<\/main>/i)?.[0];
+  const scope = main ?? (html.match(/<body\b[\s\S]*?<\/body>/i)?.[0] ?? html).replace(/<(header|nav|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ');
+  return decode(stripNonContent(scope).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
+// Returns the end index of the element whose opening tag starts at `start` (balanced tag counting;
+// void and self-closing tags ignored). Falls back to the end of the string on broken markup.
+export function elementEnd(html, start) {
+  const re = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(\/?)>|<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>/g;
+  re.lastIndex = start;
+  let depth = 0;
+  let m;
+  while ((m = re.exec(html))) {
+    if (!m[2]) continue; // comment, script or style block
+    const name = m[2].toLowerCase();
+    if (VOID.has(name) || m[3]) continue;
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return re.lastIndex;
+  }
+  return html.length;
+}
+
+// Elements shown only on small screens or only on large ones, by their CSS utility classes
+// (Tailwind `lg:hidden` / `hidden lg:block`, Bootstrap `d-lg-none` / `d-none d-lg-block`, `hidden-xs`, `visible-xs`).
+const SHOW = '(block|flex|grid|inline|inline-block|inline-flex|table|contents)';
+export function responsiveVisibility(cls = '') {
+  const t = cls.split(/\s+/).filter(Boolean);
+  const has = (re) => t.some((x) => re.test(x));
+  if (has(/^(sm|md|lg|xl|2xl):hidden$/) && !t.includes('hidden')) return 'small-only';
+  if (t.includes('hidden') && has(new RegExp(`^(sm|md|lg|xl|2xl):${SHOW}$`))) return 'large-only';
+  if (t.includes('d-none') && has(new RegExp(`^d-(sm|md|lg|xl|xxl)-${SHOW}$`))) return 'large-only';
+  if (has(/^d-(sm|md|lg|xl|xxl)-none$/) && !t.includes('d-none')) return 'small-only';
+  if (has(/^(visible-xs|hidden-(sm|md|lg))$/)) return 'small-only';
+  if (has(/^(hidden-xs|visible-(md|lg))$/)) return 'large-only';
+  return null;
+}
+
+export function responsiveBlocks(html) {
+  const body = html.match(/<body\b[\s\S]*$/i)?.[0] ?? html;
+  const offset = html.length - body.length;
+  const out = [];
+  for (const m of body.matchAll(/<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*\bclass\s*=\s*("[^"]*"|'[^']*')[^>]*>/g)) {
+    const visibility = responsiveVisibility(m[2].slice(1, -1));
+    if (!visibility) continue;
+    const start = offset + m.index;
+    const end = elementEnd(html, start);
+    const inner = html.slice(start, end);
+    const text = decode(stripNonContent(inner).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    out.push({ visibility, start, end, cls: m[2].slice(1, -1), text, headings: (inner.match(/<h[1-6]\b/gi) || []).length });
+  }
+  return out;
+}
+
 export function parseHtml(html, baseUrl) {
   const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => attrs(m[0]));
   const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => attrs(m[0]));
@@ -73,7 +131,15 @@ export function parseHtml(html, baseUrl) {
   const rel = (a) => (a.rel || '').toLowerCase().split(/\s+/);
   const titleMatch = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
   const htmlTag = html.match(/<html\b[^>]*>/i)?.[0];
-  const canonicalTag = links.find((a) => rel(a).includes('canonical'));
+  const canonicalTags = links.filter((a) => rel(a).includes('canonical'));
+  const canonicalTag = canonicalTags[0];
+  const abs = (h) => {
+    try {
+      return new URL(h, baseUrl).href;
+    } catch {
+      return null;
+    }
+  };
   const jsonld = [...html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
   const body = html.match(/<body\b[\s\S]*$/i)?.[0] ?? html;
   const imgTags = [...body.matchAll(/<img\b[^>]*>/gi)];
@@ -97,6 +163,20 @@ export function parseHtml(html, baseUrl) {
       }
     });
   const text = visibleText(html);
+  const headings = [...body.matchAll(/<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi)].map((m) => {
+    const a = attrs(`<h ${m[2]}>`);
+    return {
+      level: Number(m[1]),
+      // Text, or the alt text of an image inside it, or an aria-label: all count as an accessible name.
+      text: (decode(stripNonContent(m[3]).replace(/<img\b[^>]*>/gi, (t) => ` ${attrs(t).alt ?? ''} `).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() || a['aria-label'] || '').trim(),
+      hidden: /(^|\s)(sr-only|visually-hidden|screen-reader-text|hidden)(\s|$)/.test(a.class || '') || 'hidden' in a,
+    };
+  });
+  const resources = [
+    ...[...html.matchAll(/<script\b[^>]*\bsrc\s*=[^>]*>/gi)].map((m) => ({ type: 'script', url: abs(attrs(m[0]).src) })),
+    ...links.filter((a) => rel(a).includes('stylesheet') && a.href).map((a) => ({ type: 'style', url: abs(a.href) })),
+  ].filter((r) => r.url);
+  const refresh = metas.find((a) => (a['http-equiv'] || '').toLowerCase() === 'refresh')?.content;
   return {
     title: titleMatch ? decode(titleMatch[1].replace(/\s+/g, ' ')) : undefined,
     description: meta('description'),
@@ -106,7 +186,13 @@ export function parseHtml(html, baseUrl) {
     hreflang: links.filter((a) => rel(a).includes('alternate') && a.hreflang).map((a) => ({ lang: a.hreflang, href: a.href ? new URL(a.href, baseUrl).href : '' })),
     og: { title: meta('og:title'), description: meta('og:description'), image: meta('og:image') },
     canonical: canonicalTag?.href,
+    canonicals: [...new Set(canonicalTags.map((a) => abs(a.href || '')).filter(Boolean))],
     h1: (html.match(/<h1\b/gi) || []).length,
+    headings,
+    resources,
+    metaRefresh: refresh,
+    hasMain: /<main\b/i.test(html) || /\brole\s*=\s*["']?main/i.test(html),
+    generator: meta('generator'),
     dataNosnippet: (html.match(/\sdata-nosnippet(\s|=|>)/gi) || []).length,
     jsonld,
     imgs,

@@ -5,23 +5,33 @@
 //
 // One root URL (no path) = home page + sitemap URLs (first --limit, default 50).
 // Options:
-//   --hosts           also test http:// and www. variants
-//   --links           follow internal links found on the checked pages (max 100)
-//   --ai-bots         request sample pages with each documented crawler's user agent (indicative)
-//   --sample N        pages used by --ai-bots (default 5)
-//   --facts FILE      compare JSON-LD and page text with the "Machine-readable" section of seo/facts.md
-//   --limit N         sitemap URLs checked (default 50)
-//   --json            print the evidence JSON instead of text
-//   --out FILE        also write the evidence JSON to FILE
-//   --save-html DIR   save every HTML page received (file names = SHA-256 of the body)
-// Sends GET requests one at a time. Exit code 1 if any check fails, 2 on usage error.
+//   --hosts             also test http:// and www. variants
+//   --links             follow internal links found on the checked pages (max 100)
+//   --external          check external links found on the checked pages (HEAD, then GET; max --external-limit)
+//   --external-limit N  external links checked (default 100)
+//   --ai-bots           request sample pages with each documented crawler's user agent (indicative)
+//   --sample N          pages used by --ai-bots (default 5)
+//   --facts FILE        compare JSON-LD and page text with the "Machine-readable" section of seo/facts.md
+//   --redirect-map FILE check a migration map: lines "old-url new-url" (space, tab, comma or "->"; # comments)
+//   --limit N           sitemap URLs checked (default 50)
+//   --delay MS          wait MS milliseconds between requests to a host (default 0; raised automatically after a 429)
+//   --json              print the evidence JSON instead of text
+//   --out FILE          also write the evidence JSON to FILE
+//   --save-html DIR     save every HTML page received (file names = SHA-256 of the body)
+// Read-only: GET and HEAD requests only, one at a time per host. Exit code 1 if any check fails, 2 on usage error.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { trace, chainText, sha256, DEFAULT_UA, BROWSER_UA, TOOL_VERSION, RUBRIC_VERSION } from './lib/http.mjs';
-import { parseHtml, jsonldTypes, snippetDirectives, classifyImage, visibleText } from './lib/html.mjs';
+import { trace, chainText, sha256, setDelay, rateLimitedCount, DEFAULT_UA, BROWSER_UA, TOOL_VERSION, RUBRIC_VERSION } from './lib/http.mjs';
+import { parseHtml, jsonldTypes, snippetDirectives, classifyImage, visibleText, mainText, responsiveBlocks } from './lib/html.mjs';
 import { parseRobots, robotsAllows, CRAWLERS } from './lib/robots.mjs';
 import { parseFacts, compareFacts } from './lib/facts.mjs';
+import { parseSitemap, lastmodNotes } from './lib/sitemap.mjs';
+import { checkStructuredData, idIndex } from './lib/schema.mjs';
+import { nearDuplicates, responsiveDuplicates } from './lib/dupes.mjs';
+import { detectLanguage, hreflangIssues, siteLanguages } from './lib/i18n.mjs';
+import { detectTech, clientOnly } from './lib/tech.mjs';
+import { checkExternalLinks } from './lib/links.mjs';
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -29,12 +39,14 @@ const opt = (f, fallback) => {
   const i = args.indexOf(f);
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : fallback;
 };
-const VALUE_FLAGS = ['--limit', '--sample', '--facts', '--out', '--save-html'];
+const VALUE_FLAGS = ['--limit', '--sample', '--facts', '--out', '--save-html', '--external-limit', '--redirect-map', '--delay'];
+setDelay(opt('--delay', 0));
 const LIMIT = Number(opt('--limit', 50)) || 50;
 const SAMPLE = Number(opt('--sample', 5)) || 5;
+const EXTERNAL_LIMIT = Number(opt('--external-limit', 100)) || 100;
 const inputs = args.filter((a, i) => /^https?:\/\//i.test(a) && !VALUE_FLAGS.includes(args[i - 1]));
 if (!inputs.length) {
-  console.error('Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--ai-bots] [--sample N] [--facts FILE] [--limit N] [--json] [--out FILE] [--save-html DIR]');
+  console.error('Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--external] [--external-limit N] [--ai-bots] [--sample N] [--facts FILE] [--redirect-map FILE] [--limit N] [--delay MS] [--json] [--out FILE] [--save-html DIR]');
   process.exit(2);
 }
 
@@ -55,33 +67,52 @@ function freeze(url, f) {
     contentType: f.type,
     bytes: Buffer.byteLength(f.body || ''),
     sha256: hash,
-    headers: Object.fromEntries(['x-robots-tag', 'cache-control', 'content-security-policy', 'strict-transport-security', 'server', 'x-powered-by'].map((h) => [h, f.headers.get(h)]).filter(([, v]) => v)),
+    headers: Object.fromEntries(['x-robots-tag', 'link', 'cache-control', 'content-security-policy', 'strict-transport-security', 'server', 'x-powered-by'].map((h) => [h, f.headers.get(h)]).filter(([, v]) => v)),
   });
   if (saveDir && f.body) writeFileSync(join(saveDir, `${hash}.html`), f.body);
 }
+const TEMPORARY = new Set([302, 303, 307]);
+const temporaryHops = (t) => t.hops.filter((h) => TEMPORARY.has(h.status));
+// rel="canonical" sent in an HTTP Link header (PDFs and some CDNs use it).
+const linkHeaderCanonical = (headers, base) => {
+  const m = (headers.get('link') || '').match(/<([^>]+)>\s*;[^,]*rel\s*=\s*"?canonical"?/i);
+  try {
+    return m ? new URL(m[1], base).href : null;
+  } catch {
+    return null;
+  }
+};
 
 // ---------- sitemap ----------
-async function sitemapUrls(url, depth = 0) {
+const sitemapEntries = [];
+async function sitemapUrls(url, depth = 0, { quiet = false } = {}) {
   const t = await trace(url);
-  if (!t.final || t.final.status !== 200) {
-    add('sitemap', url, 'fail', `not reachable: ${chainText(t) || t.error}`);
-    return [];
+  if (!t.final || t.final.status !== 200 || !t.final.body) {
+    if (!quiet) add('sitemap', url, 'fail', `not reachable or empty: ${chainText(t) || t.error}`);
+    return null;
   }
   freeze(url, t.final);
-  const locs = [...t.final.body.matchAll(/<loc>\s*([\s\S]*?)\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, '&').trim());
-  if (/<sitemapindex\b/i.test(t.final.body) && depth < 1) {
+  const sm = parseSitemap(t.final.body);
+  if (sm.kind === 'sitemapindex' && depth < 1) {
+    add('sitemap', url, sm.entries.length ? 'pass' : 'fail', `sitemap index with ${sm.entries.length} sitemap(s)`);
     const all = [];
-    for (const child of locs.slice(0, 20)) all.push(...(await sitemapUrls(child, depth + 1)));
+    for (const child of sm.entries.slice(0, 20)) all.push(...((await sitemapUrls(child.loc, depth + 1)) || []));
     return all;
   }
-  add('sitemap', url, locs.length ? 'pass' : 'fail', `${locs.length} URLs`);
-  return locs;
+  if (sm.problems.length) add('sitemap', url, 'fail', sm.problems.join('; '));
+  else add('sitemap', url, sm.entries.length ? 'pass' : 'fail', `${sm.entries.length} URLs`);
+  const notes = lastmodNotes(sm.entries);
+  if (notes.length) add('sitemap-lastmod', url, 'info', notes.join('; '));
+  sitemapEntries.push(...sm.entries);
+  return sm.entries.map((e) => e.loc);
 }
 
 // ---------- page checks ----------
-const pages = [];
+const pages = []; // parsed HTML pages that answered 200
+const pageInfo = new Map(); // url → data used by the cross-page checks (hreflang, canonical targets)
+const checkedFinal = new Set(); // final URLs whose page checks already ran
 
-async function checkPage(url, { important = false } = {}) {
+async function checkPage(url, { important = false, inSitemap = false } = {}) {
   const t = await trace(url);
   const chain = chainText(t);
   if (t.error || t.loop || t.tooLong) {
@@ -91,54 +122,124 @@ async function checkPage(url, { important = false } = {}) {
   const f = t.final;
   freeze(url, f);
   const redirects = t.hops.length - 1;
+  if (f.status === 429) {
+    // Rate limited even after retries: nothing is known about the page. Never reported as broken.
+    add('status', url, 'info', `not verified: 429 Too Many Requests after retries (${chain}); rerun later or with --delay 2000`, { data: { important, rateLimited: true } });
+    pageInfo.set(url, { url, finalUrl: f.url, status: 429 });
+    return;
+  }
   // 404/410 on a URL given by hand is only information (right for removed pages); in the sitemap it fails.
   const gone = (f.status === 404 || f.status === 410) && !important && new URL(url).pathname !== '/';
   const statusNote = gone ? ' (correct only if this page was removed on purpose)' : '';
   add('status', url, f.status === 200 ? 'pass' : gone ? 'info' : 'fail', `${f.status}${redirects ? ` after ${redirects} redirect(s): ${chain}` : ''}${statusNote}`, { data: { important, status: f.status, home: new URL(url).pathname === '/' } });
-  if (important && redirects) add('sitemap-url', url, 'fail', `sitemap URL redirects: ${chain}`);
+  if (inSitemap && redirects) add('sitemap-url', url, 'fail', `sitemap URL redirects: ${chain}`);
   if (redirects > 1) add('redirect-chain', url, 'fail', chain);
-  if (f.status !== 200 || !/html/i.test(f.type)) return;
+  if (important && temporaryHops(t).length) {
+    // A temporary redirect from the home page to a language or region page is a normal pattern
+    // (Google: locale-adaptive redirects); elsewhere a permanent move should use 301/308.
+    const root = new URL(url).pathname === '/' && new URL(f.url).host === new URL(url).host;
+    add('redirect-temporary', url, root ? 'info' : 'fail', `temporary redirect (${temporaryHops(t).map((h) => h.status).join(', ')}) on a listed URL: ${chain}${root ? ' (fine for language or region selection; use 301 if the home page moved for good)' : ''}`);
+  }
+  if (f.status !== 200 || !/html/i.test(f.type)) {
+    pageInfo.set(url, { url, finalUrl: f.url, status: f.status });
+    return;
+  }
+  if (checkedFinal.has(f.url)) {
+    // Keep the full record of the page already checked (hreflang, canonical); never overwrite it with a stub.
+    add('status', f.url, 'info', `${url} ends at an already checked page; page checks not repeated`);
+    if (pageInfo.has(f.url)) pageInfo.set(url, pageInfo.get(f.url));
+    return;
+  }
+  checkedFinal.add(f.url);
 
   const p = parseHtml(f.body, f.url);
   const fullText = visibleText(f.body.replace(/<main\b/i, '<div').replace(/<\/main>/i, '</div>'));
-  pages.push({ url: f.url, important, ...p, fullText });
+  const text = mainText(f.body);
   const xrt = f.headers.get('x-robots-tag') || '';
   const dir = snippetDirectives([...p.robotsMeta, xrt]);
+  const headerCanonical = linkHeaderCanonical(f.headers, f.url);
+  const canonicalAbs = p.canonical ? new URL(p.canonical, f.url).href : headerCanonical;
+  const textLang = detectLanguage(text);
+  pages.push({ url: f.url, important, ...p, fullText, mainText: text, noindex: dir.noindex, canonicalAbs, body: f.body, headers: f.headers });
+  pageInfo.set(url, { url: f.url, finalUrl: f.url, status: f.status, noindex: dir.noindex, canonical: canonicalAbs, lang: p.lang, hreflang: p.hreflang, textLang });
+  if (f.url !== url) pageInfo.set(f.url, pageInfo.get(url));
+
   add('indexable', f.url, dir.noindex ? 'fail' : 'pass', dir.noindex ? `noindex (${dir.raw})` : 'no noindex', { data: { important } });
   if (dir.nosnippet || dir.maxSnippet === 0) add('snippet', f.url, 'fail', `${dir.nosnippet ? 'nosnippet' : 'max-snippet:0'} (${dir.raw}): no text snippet, and not used as direct input for AI Overviews / AI Mode`, { data: { important } });
   else if (dir.maxSnippet !== undefined && dir.maxSnippet >= 0 && dir.maxSnippet < 50) add('snippet', f.url, 'info', `max-snippet:${dir.maxSnippet} limits snippets and AI Overviews input (${dir.raw})`);
   else add('snippet', f.url, 'pass', dir.raw ? `no snippet restriction (${dir.raw})` : 'no snippet directive');
   if (p.dataNosnippet) add('data-nosnippet', f.url, 'info', `${p.dataNosnippet} element(s) with data-nosnippet (excluded from snippets and AI grounding)`);
+  if (p.metaRefresh) add('meta-refresh', f.url, 'info', `<meta http-equiv="refresh" content="${p.metaRefresh}">: prefer a server-side 301`);
 
-  if (!p.canonical) add('canonical', f.url, 'fail', 'missing', { data: { important } });
+  // Canonical: missing, several different values (HTML tags or Link header), or not the final URL.
+  const allCanonicals = [...new Set([...p.canonicals, ...(headerCanonical ? [headerCanonical] : [])])];
+  if (!allCanonicals.length) add('canonical', f.url, 'fail', 'missing', { data: { important } });
+  else if (allCanonicals.length > 1) add('canonical', f.url, 'fail', `conflicting canonical URLs: ${allCanonicals.join(' , ')} (search engines may ignore all of them)`, { data: { important, conflict: true } });
   else {
-    const abs = new URL(p.canonical, f.url).href;
+    const abs = allCanonicals[0];
     const same = abs === f.url;
     const otherHost = new URL(abs).host !== new URL(f.url).host;
-    add('canonical', f.url, same ? 'pass' : important ? 'fail' : 'info', same ? abs : `canonical ${abs} ≠ final URL${/^https?:/i.test(p.canonical) ? '' : ' (relative)'}`, { data: { important, otherHost: !same && otherHost } });
+    const relative = p.canonical && !/^https?:/i.test(p.canonical);
+    add('canonical', f.url, same ? 'pass' : important ? 'fail' : 'info', same ? `${abs}${relative ? ' (relative href; absolute recommended)' : ''}` : `canonical ${abs} ≠ final URL${relative ? ' (relative)' : ''}`, { data: { important, otherHost: !same && otherHost } });
   }
+  if (inSitemap && dir.noindex) add('sitemap-url', f.url, 'fail', `listed in the sitemap but has noindex (${dir.raw})`);
+  if (inSitemap && canonicalAbs && canonicalAbs !== f.url) add('sitemap-url', f.url, 'fail', `listed in the sitemap but its canonical is ${canonicalAbs}`);
+
   add('title', f.url, p.title ? 'pass' : 'fail', p.title ? `"${p.title}" (${p.title.length} chars, information only)` : 'missing');
   add('description', f.url, p.description ? 'pass' : 'fail', p.description ? `${p.description.length} chars (information only)` : 'missing');
-  add('h1', f.url, 'info', `${p.h1} <h1>`);
   add('lang', f.url, p.lang ? 'pass' : 'fail', p.lang ? `lang="${p.lang}"` : '<html> has no lang attribute');
   if (p.hreflang.length) {
     const self = p.hreflang.some((h) => h.href === f.url);
     add('hreflang', f.url, self ? 'pass' : 'fail', `${p.hreflang.length} alternates; self-reference ${self ? 'present' : 'missing'}`, { data: { alternates: p.hreflang } });
   }
+
+  // Headings: an H1 and no empty heading are checked; order and several H1 are accessibility notes.
+  const h = p.headings;
+  const h1s = h.filter((x) => x.level === 1);
+  const empty = h.filter((x) => !x.text);
+  const notes = [];
+  if (h1s.length > 1) notes.push(`${h1s.length} <h1> (allowed; one main heading is the usual pattern)`);
+  if (h1s.length && h1s.every((x) => x.hidden)) notes.push('the <h1> is visually hidden (sr-only/hidden class)');
+  const skips = h.filter((x, i) => i > 0 && x.level > h[i - 1].level + 1).map((x, i) => `h${h[h.indexOf(x) - 1].level}→h${x.level}`);
+  if (skips.length) notes.push(`skipped levels: ${[...new Set(skips)].slice(0, 5).join(', ')} (accessibility, WCAG advisory)`);
+  const outline = h.slice(0, 6).map((x) => `h${x.level} "${x.text.slice(0, 40)}"`).join(' · ');
+  if (!h1s.length || empty.length) add('headings', f.url, 'fail', `${!h1s.length ? 'no <h1>' : ''}${!h1s.length && empty.length ? '; ' : ''}${empty.length ? `${empty.length} empty heading(s)` : ''} · ${h.length} headings: ${outline || 'none'}`, { data: { h1: h1s.length, empty: empty.length } });
+  else add('headings', f.url, notes.length ? 'info' : 'pass', `${notes.length ? `${notes.join('; ')} · ` : ''}${h.length} headings: ${outline}`, { data: { h1: h1s.length } });
+
   add('viewport', f.url, p.viewport ? 'pass' : 'fail', p.viewport || 'missing');
+  if (p.viewport) {
+    const v = p.viewport.toLowerCase().replace(/\s+/g, '');
+    const max = v.match(/maximum-scale=([\d.]+)/)?.[1];
+    if (/user-scalable=(no|0)/.test(v) || (max && Number(max) < 2)) add('viewport-zoom', f.url, 'fail', `"${p.viewport}" blocks or limits zoom (WCAG 1.4.4: text must scale to 200 %)`);
+  }
+  if (clientOnly(f.body)) add('raw-text', f.url, 'fail', `server HTML has almost no text (${p.words} words in the page) and loads scripts: content is probably built by JavaScript. Confirm with seo-render.mjs`, { confidence: 'medium' });
+
   const ogMissing = Object.entries(p.og).filter(([, v]) => !v).map(([k]) => `og:${k}`);
   add('open-graph', f.url, ogMissing.length ? 'fail' : 'pass', ogMissing.length ? `missing ${ogMissing.join(', ')}` : 'og:title, og:description, og:image');
   if (!p.jsonld.length) add('json-ld', f.url, 'info', 'no JSON-LD block');
-  p.jsonld.forEach((block, i) => {
+  const parsed = p.jsonld.map((block, i) => {
     try {
-      const types = jsonldTypes(JSON.parse(block));
+      const data = JSON.parse(block);
+      const types = jsonldTypes(data);
       add('json-ld', f.url, 'pass', `block ${i + 1}: ${types.join(', ') || 'no @type'}`, { data: { types } });
+      return data;
     } catch (e) {
       add('json-ld', f.url, 'fail', `block ${i + 1} does not parse: ${e.message}`);
+      return undefined;
     }
   });
+  const index = idIndex(parsed.filter(Boolean));
+  const sdNotes = { 'json-ld-required': new Set(), 'article-markup': new Set() };
+  parsed.forEach((data, i) => {
+    if (data === undefined) return;
+    const sd = checkStructuredData(data, index);
+    for (const c of sd.context) sdNotes['json-ld-required'].add(`block ${i + 1}: ${c}`);
+    for (const r of sd.required) sdNotes['json-ld-required'].add(`block ${i + 1}: ${r.type}${r.id ? ` ${String(r.id).slice(0, 60)}` : ''} misses required ${r.missing.join(', ')} (not eligible for its rich result)`);
+    for (const r of sd.article) sdNotes['article-markup'].add(`block ${i + 1}: ${r.type} without ${r.missing.join(', ')} (recommended by Google; author and date help readers and engines attribute the text)`);
+  });
+  for (const [check, notes] of Object.entries(sdNotes)) if (notes.size) add(check, f.url, 'fail', [...notes].slice(0, 5).join(' | ') + (notes.size > 5 ? ` | +${notes.size - 5} more` : ''));
 
-  // Images: alt is checked as before; missing dimensions now fail (medium confidence) unless the image
+  // Images: alt is checked as before; missing dimensions fail (medium confidence) unless the image
   // cannot shift the layout (fill / absolutely positioned). CSS-sized images need the render pass to confirm.
   const kinds = { sized: 0, fill: 0, css: 0, unsized: 0 };
   for (const img of p.imgs) kinds[classifyImage(img)]++;
@@ -153,6 +254,11 @@ async function checkPage(url, { important = false } = {}) {
   if (first && (first.loading || '').toLowerCase() === 'lazy')
     add('lcp-image', f.url, 'info', `first content image is lazy-loaded (${(first.src || '').slice(0, 80)}); a problem only if it is the LCP element (seo-render.mjs)`, { confidence: 'medium' });
   else if (p.imgs.length && !p.hasImagePriority) add('lcp-image', f.url, 'info', 'no fetchpriority="high" or image preload on the page (check the LCP element with seo-render.mjs)');
+
+  // The same section written twice, one copy for small screens and one for large screens.
+  const dupBlocks = responsiveDuplicates(responsiveBlocks(f.body));
+  if (dupBlocks.length)
+    add('duplicate-responsive', f.url, 'info', `${dupBlocks.length} section(s) present twice in the HTML, one hidden per screen size; largest: ${dupBlocks[0].words} words (${Math.round(dupBlocks[0].similarity * 100)} % same words), classes "${dupBlocks[0].smallClass.slice(0, 50)}" / "${dupBlocks[0].largeClass.slice(0, 50)}": "${dupBlocks[0].sample.slice(0, 80)}…"${dupBlocks.some((d) => d.headings) ? '; includes headings (duplicated in the outline)' : ''}`, { data: { sections: dupBlocks.slice(0, 10) } });
 }
 
 // ---------- main ----------
@@ -169,14 +275,28 @@ if (robotsTrace.final?.status === 200) {
   add('robots.txt', `${origin}/robots.txt`, 'pass', `${robots.groups.length} groups, ${robots.sitemaps.length} Sitemap line(s)`);
   if (!robots.sitemaps.length) add('robots.txt', `${origin}/robots.txt`, 'info', 'no Sitemap: line');
 } else {
-  add('robots.txt', `${origin}/robots.txt`, robotsTrace.final?.status === 404 ? 'info' : 'fail', `status ${robotsTrace.final?.status ?? robotsTrace.error}`);
+  add('robots.txt', `${origin}/robots.txt`, robotsTrace.final?.status === 404 ? 'info' : 'fail', `status ${robotsTrace.final?.status ?? robotsTrace.error}${robotsTrace.final?.status >= 500 ? ' (Google treats a 5xx robots.txt as "disallow all" until it recovers)' : ''}`);
 }
 
 let importantSet = new Set(inputs.map((u) => new URL(u).href));
+let sitemapSet = new Set();
 if (inputs.length === 1 && (first.pathname === '/' || first.pathname === '')) {
-  const sitemapLocations = robots.sitemaps.length ? robots.sitemaps : [`${origin}/sitemap.xml`];
   const urls = [];
-  for (const s of sitemapLocations) urls.push(...(await sitemapUrls(s)));
+  if (robots.sitemaps.length) for (const s of robots.sitemaps) urls.push(...((await sitemapUrls(s)) || []));
+  else {
+    // No Sitemap: line: try the usual locations (generic, index files, WordPress core) and keep the first that answers.
+    const tried = [];
+    for (const path of ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml']) {
+      tried.push(path);
+      const found = await sitemapUrls(`${origin}${path}`, 0, { quiet: true });
+      if (found) {
+        urls.push(...found);
+        if (path !== '/sitemap.xml') add('sitemap', `${origin}${path}`, 'info', `found at ${path} (not declared in robots.txt; add a Sitemap: line)`);
+        break;
+      }
+    }
+    if (!urls.length && !results.some((r) => r.check === 'sitemap')) add('sitemap', `${origin}/sitemap.xml`, 'fail', `no sitemap at ${tried.join(', ')} and no Sitemap: line in robots.txt`);
+  }
   const unique = [...new Set(urls)];
   const otherHost = unique.filter((u) => {
     try {
@@ -188,12 +308,13 @@ if (inputs.length === 1 && (first.pathname === '/' || first.pathname === '')) {
   if (otherHost.length) add('sitemap-host', origin, 'fail', `${otherHost.length} URL(s) on another host, e.g. ${otherHost[0]}`);
   const selected = unique.slice(0, LIMIT);
   if (unique.length > LIMIT) add('sitemap', origin, 'info', `checking first ${LIMIT} of ${unique.length} URLs (--limit)`);
+  sitemapSet = new Set(selected);
   targets = [first.href, ...selected.filter((u) => u !== first.href)];
   importantSet = new Set(targets);
 }
 
 for (const url of targets) {
-  await checkPage(url, { important: importantSet.has(url) });
+  await checkPage(url, { important: importantSet.has(url), inSitemap: sitemapSet.has(url) });
   const u = new URL(url);
   for (const agent of ['*', 'Googlebot']) {
     if (!robotsAllows(robots, agent, u.pathname + u.search)) add('robots-blocked', url, 'fail', `disallowed for ${agent}`, { data: { important: importantSet.has(url) } });
@@ -213,20 +334,124 @@ for (const c of CRAWLERS) {
   add('ai-robots', `${origin}/robots.txt#${c.token}`, c.purpose === 'search' && blocked.length ? 'fail' : 'info', `${c.token} ${detail}`, { data: { token: c.token, purpose: c.purpose, blocked: blocked.length, of: targets.length } });
 }
 
+// Scripts and stylesheets of the site blocked for Googlebot: Google cannot render the pages as users see them.
+{
+  const resources = new Map();
+  for (const p of pages) for (const r of p.resources) if (new URL(r.url).origin === origin && !resources.has(r.url)) resources.set(r.url, { ...r, from: p.url });
+  const blocked = [...resources.values()].filter((r) => {
+    const u = new URL(r.url);
+    return !robotsAllows(robots, 'Googlebot', u.pathname + u.search);
+  });
+  if (blocked.length) add('robots-resources', origin, 'fail', `${blocked.length} of ${resources.size} same-site scripts/stylesheets disallowed for Googlebot, e.g. ${blocked[0].url} (used by ${blocked[0].from})`, { data: { blocked: blocked.slice(0, 20).map((r) => r.url) } });
+  else if (resources.size) add('robots-resources', origin, 'pass', `${resources.size} same-site scripts/stylesheets allowed for Googlebot`);
+}
+
+// Canonical targets: a canonical that points to another URL must point to a live, indexable, self-canonical page.
+{
+  const toCheck = new Map();
+  for (const p of pages) if (p.canonicalAbs && p.canonicalAbs !== p.url) toCheck.set(p.canonicalAbs, [...(toCheck.get(p.canonicalAbs) || []), p.url]);
+  let n = 0;
+  for (const [target, sources] of toCheck) {
+    if (n++ >= 30) break;
+    let info = pageInfo.get(target);
+    if (!info) {
+      const t = await trace(target);
+      const f = t.final;
+      if (f) freeze(target, f);
+      info = { url: target, finalUrl: f?.url, status: f?.status ?? 0, error: t.error };
+      if (f?.status === 200 && /html/i.test(f.type)) {
+        const q = parseHtml(f.body, f.url);
+        info.noindex = snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex;
+        info.canonical = q.canonical ? new URL(q.canonical, f.url).href : null;
+      }
+    }
+    if (info.status === 429) continue; // rate limited: unknown, not a problem
+    const problem = info.status !== 200 ? `answers ${info.status || info.error}` : info.finalUrl && info.finalUrl !== target ? `redirects to ${info.finalUrl}` : info.noindex ? 'has noindex' : info.canonical && info.canonical !== target ? `canonicalises again to ${info.canonical}` : null;
+    if (problem) add('canonical-target', sources[0], 'fail', `canonical ${target} ${problem} (${sources.length} page(s) point to it)`, { data: { sources: sources.slice(0, 10) } });
+  }
+}
+
+// hreflang across pages: fetch alternates that were not checked (max 30) so return links can be verified.
+{
+  const missing = [...new Set(pages.flatMap((p) => p.hreflang.map((h) => h.href)).filter((u) => u && !pageInfo.has(u)))].slice(0, 30);
+  for (const u of missing) {
+    const t = await trace(u);
+    const f = t.final;
+    const info = { url: u, finalUrl: f?.url, status: f?.status ?? 0, noAnalysis: true };
+    if (f?.status === 200 && /html/i.test(f.type)) {
+      freeze(u, f);
+      const q = parseHtml(f.body, f.url);
+      Object.assign(info, { noindex: snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex, canonical: q.canonical ? new URL(q.canonical, f.url).href : null, lang: q.lang, hreflang: q.hreflang });
+    }
+    pageInfo.set(u, info);
+  }
+  const issues = hreflangIssues(pageInfo);
+  for (const [key, check] of [['code', 'hreflang-code'], ['target', 'hreflang-target'], ['return', 'hreflang-return'], ['canonical', 'hreflang-canonical']])
+    for (const i of issues[key]) add(check, i.url, 'fail', i.detail);
+  for (const i of issues.langMismatch) add('lang-mismatch', i.url, 'fail', i.detail, { confidence: i.confidence });
+  if (issues.xDefault.length) add('hreflang-x-default', origin, 'info', `${issues.xDefault.length} page(s) with hreflang but no x-default (optional), e.g. ${issues.xDefault[0].url}`);
+}
+
 // Duplicates across checked pages
+const alternatesOf = (url) => new Set((pageInfo.get(url)?.hreflang || []).map((h) => h.href));
 for (const key of ['title', 'description']) {
   const byValue = new Map();
   for (const p of pages) if (p[key]) byValue.set(p[key], [...(byValue.get(p[key]) || []), p.url]);
-  for (const [value, urls] of byValue) if (urls.length > 1) add(`duplicate-${key}`, urls.join(' , '), 'fail', `"${value.slice(0, 80)}" on ${urls.length} pages`);
+  for (const [value, urls] of byValue)
+    if (urls.length > 1) add(`duplicate-${key}`, urls.join(' , '), 'fail', `"${value.slice(0, 80)}" on ${urls.length} pages${urls.some((u) => urls.some((v) => v !== u && alternatesOf(u).has(v))) ? ' (includes language versions of the same page: metadata not translated)' : ''}`);
+}
+// Near-duplicate main text between indexable, self-canonical pages (5-word shingles, ≥ 90 % similar, ≥ 50 words).
+{
+  const candidates = pages.filter((p) => !p.noindex && (!p.canonicalAbs || p.canonicalAbs === p.url)).map((p) => ({ url: p.url, text: p.mainText }));
+  for (const d of nearDuplicates(candidates)) {
+    const languages = alternatesOf(d.a).has(d.b) || alternatesOf(d.b).has(d.a);
+    add('duplicate-content', `${d.a} , ${d.b}`, 'fail', `main text ${Math.round(d.similarity * 100)} % similar (${d.words[0]} / ${d.words[1]} words)${languages ? '; the two pages are declared as language versions of each other: text not translated?' : ''}`, { confidence: 'medium', data: d });
+  }
 }
 if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', origin, 'fail', `no JSON-LD on any of the ${pages.length} pages`);
+{
+  const noMain = pages.filter((p) => !p.hasMain);
+  if (noMain.length) add('semantic-main', origin, 'info', `${noMain.length} of ${pages.length} pages have no <main> element (helps tools find the main content), e.g. ${noMain[0].url}`);
+}
+
+// Pagination: page 2+ of a series must not declare page 1 as canonical (Google: give each page its own canonical).
+{
+  // ?p=N is left out: WordPress uses it for post IDs.
+  const isPaginated = (u) => /[?&](page|paged|pg)=([2-9]|\d{2,})\b/i.test(u) || /\/page\/([2-9]|\d{2,})\/?$/i.test(new URL(u).pathname);
+  const firstPage = (u) => {
+    const x = new URL(u);
+    for (const k of ['page', 'paged', 'pg']) x.searchParams.delete(k);
+    x.pathname = x.pathname.replace(/\/page\/\d+\/?$/i, '/');
+    return x.href;
+  };
+  const found = [...new Set([...targets, ...pages.flatMap((p) => p.hrefs.map((h) => h.url)).filter((u) => u && new URL(u).origin === origin)].filter(isPaginated))].slice(0, 5);
+  for (const u of found) {
+    let info = pageInfo.get(u);
+    if (!info) {
+      const t = await trace(u);
+      const f = t.final;
+      info = { status: f?.status ?? 0 };
+      if (f?.status === 200 && /html/i.test(f.type)) {
+        freeze(u, f);
+        const q = parseHtml(f.body, f.url);
+        info.canonical = q.canonical ? new URL(q.canonical, f.url).href : null;
+        info.noindex = snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex;
+      }
+    }
+    if (info.status !== 200) continue;
+    if (info.canonical && info.canonical === firstPage(u) && info.canonical !== u) add('pagination', u, 'fail', `paginated page declares the first page as canonical (${info.canonical}): items only listed on later pages may not be discovered`);
+    else add('pagination', u, info.noindex ? 'info' : 'pass', `canonical ${info.canonical ?? 'missing'}${info.noindex ? '; noindex on a paginated page (items only linked from it may be found less often)' : ''}`);
+  }
+  if (!found.length) add('pagination', origin, 'info', 'no paginated URL (?page=N, /page/N/) found among the checked pages and their links');
+}
 
 // Soft 404: a URL that cannot exist must answer 404 or 410.
 {
   const probe = `${origin}/seo-check-missing-${Date.now().toString(36)}`;
   const t = await trace(probe);
   const status = t.final?.status;
-  add('soft-404', probe, status === 404 || status === 410 ? 'pass' : 'fail', `${chainText(t) || t.error}${status === 200 ? ' — a missing page answers 200 (soft 404)' : ''}`);
+  if (status === 429) add('soft-404', probe, 'info', `not verified: 429 Too Many Requests (${chainText(t)})`);
+  else add('soft-404', probe, status === 404 || status === 410 ? 'pass' : 'fail', `${chainText(t) || t.error}${status === 200 ? ' — a missing page answers 200 (soft 404)' : ''}`);
 }
 
 // llms.txt: information only, never scored (Google Search does not use it).
@@ -242,6 +467,11 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
 if (flag('--hosts')) {
   const host = first.host.replace(/^www\./, '');
   const variants = [`http://${host}/`, `http://www.${host}/`, `https://${host}/`, `https://www.${host}/`];
+  // Where the canonical home really ends (a multilingual site may send / to /fr/ or /nl): every variant must
+  // reach that same page with at most one extra hop (the host or protocol redirect).
+  const homeTrace = await trace(`${first.origin}/`);
+  const homeFinal = homeTrace.final?.status === 200 ? homeTrace.final.url : `${first.origin}/`;
+  const homeHops = homeTrace.final?.status === 200 ? homeTrace.hops.length : 1;
   for (const v of variants) {
     const t = await trace(v);
     const chain = chainText(t);
@@ -249,8 +479,9 @@ if (flag('--hosts')) {
       add('host-variant', v, 'fail', t.error || chain);
       continue;
     }
-    const ok = t.final.status === 200 && t.final.url === first.origin + '/' && t.hops.length <= 2;
+    const ok = t.final.status === 200 && t.final.url === homeFinal && t.hops.length <= homeHops + 1;
     add('host-variant', v, ok ? 'pass' : 'fail', chain, { data: { reachesHome: t.final.status === 200 } });
+    if (temporaryHops(t).length) add('redirect-temporary', v, 'fail', `host redirect uses ${temporaryHops(t).map((h) => h.status).join(', ')} instead of 301/308: ${chain}`);
   }
 }
 
@@ -264,12 +495,58 @@ if (flag('--links')) {
   const internal = [...linkSources.keys()].slice(0, 100);
   for (const link of internal) {
     const t = await trace(link);
+    if (t.final?.status === 429) continue; // rate limited: counted in the summary line
     if (t.final?.status !== 200) {
       const src = linkSources.get(link);
       add('internal-link', link, 'fail', `${chainText(t) || t.error} — linked from ${src.from} as href="${src.raw}"`);
     }
   }
-  add('internal-link', origin, 'info', `${internal.length} internal links checked (max 100), failures listed above`);
+  add('internal-link', origin, 'info', `${internal.length} internal links checked (max 100; links to the checked pages are not repeated), failures listed above`);
+}
+
+if (flag('--external')) {
+  const ext = new Map();
+  for (const p of pages)
+    for (const h of p.hrefs) {
+      if (!h.url || !/^https?:/i.test(h.url)) continue;
+      const u = new URL(h.url);
+      if (u.origin === origin || u.host.replace(/^www\./, '') === first.host.replace(/^www\./, '')) continue;
+      if (!ext.has(h.url)) ext.set(h.url, { url: h.url, raw: h.raw, from: p.url });
+    }
+  const list = [...ext.values()].slice(0, EXTERNAL_LIMIT);
+  const checked = await checkExternalLinks(list);
+  for (const l of checked.filter((x) => x.state === 'broken')) add('external-link', l.url, 'fail', `${l.reason} — linked from ${l.from}`, { confidence: l.confidence });
+  const unverified = checked.filter((x) => x.state === 'unverified');
+  if (unverified.length) add('external-link', origin, 'info', `${unverified.length} external link(s) could not be verified (bot protection, rate limit, timeout), e.g. ${unverified[0].url}: ${unverified[0].reason}`, { data: { unverified: unverified.slice(0, 20).map((l) => ({ url: l.url, reason: l.reason, from: l.from })) } });
+  add('external-link', origin, 'info', `${checked.length} of ${ext.size} external links checked (--external-limit ${EXTERNAL_LIMIT}; HEAD then GET, browser user agent): ${checked.filter((x) => x.state === 'ok').length} ok, ${checked.filter((x) => x.state === 'broken').length} broken, ${unverified.length} unverified`);
+}
+
+const mapFile = opt('--redirect-map');
+if (mapFile) {
+  const rows = readFileSync(mapFile, 'utf8')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/#.*/, '').trim())
+    .filter(Boolean)
+    .map((l) => l.split(/\s*(?:->|=>|,|;|\t|\s)\s*/).filter((x) => /^https?:\/\//i.test(x)))
+    .filter((x) => x.length >= 2);
+  if (!rows.length) add('redirect-map', mapFile, 'fail', 'no "old-url new-url" pair found');
+  let ok = 0;
+  for (const [from, to] of rows) {
+    const t = await trace(from);
+    const hops = t.hops;
+    const problems = [];
+    if (!t.final) problems.push(t.error || (t.loop ? 'redirect loop' : 'too many redirects'));
+    else {
+      if (hops.length < 2) problems.push(`no redirect (answers ${hops[0]?.status})`);
+      else if (![301, 308].includes(hops[0].status)) problems.push(`first hop is ${hops[0].status}, not 301/308`);
+      if (hops.length > 2) problems.push(`${hops.length - 1} redirects (chain)`);
+      if (t.final.url !== new URL(to).href) problems.push(`ends at ${t.final.url}, expected ${to}`);
+      if (t.final.status !== 200) problems.push(`final status ${t.final.status}`);
+    }
+    if (problems.length) add('redirect-map', from, 'fail', `${problems.join('; ')} — ${chainText(t)}`);
+    else ok++;
+  }
+  if (rows.length) add('redirect-map', mapFile, ok === rows.length ? 'pass' : 'info', `${ok} of ${rows.length} mapped URLs redirect once (301/308) to their target, which answers 200`);
 }
 
 let aiAccess = null;
@@ -323,6 +600,14 @@ if (factsFile) {
   }
 }
 
+// Technology and languages: information that selects platform guidance (references/platforms.md).
+const homePage = pages.find((p) => new URL(p.url).pathname === '/') ?? pages[0];
+const tech = homePage ? detectTech(homePage.body, homePage.headers, homePage.generator) : null;
+const languages = siteLanguages(targets, pages);
+const SECTION = { nextjs: 'Next.js', wordpress: 'WordPress', 'other-cms': 'Other CMS and site builders', spa: 'Client-rendered apps', 'static-or-other': 'Static sites and other stacks' };
+if (tech) add('tech', homePage.url, 'info', `${tech.detected.map((d) => `${d.name} (${d.evidence})`).join('; ') || 'no known platform marker'}${tech.server ? `; server: ${tech.server}` : ''} → guidance: references/platforms.md, section "${SECTION[tech.stack]}"${languages.multilingual ? ' and "Multilingual sites"' : ''}`, { data: { ...tech, guidance: [SECTION[tech.stack], ...(languages.multilingual ? ['Multilingual sites'] : [])] } });
+add('languages', origin, 'info', languages.multilingual ? `multilingual: hreflang ${languages.hreflang.join(', ') || 'none'}; path prefixes ${Object.keys(languages.pathPrefixes).join(', ') || 'none'}; <html lang> ${languages.htmlLang.join(', ') || 'none'}` : `one language (<html lang> ${languages.htmlLang.join(', ') || 'missing'})`, { data: languages });
+
 const summary = {
   tool: `seo-check ${TOOL_VERSION}`,
   rubric: RUBRIC_VERSION,
@@ -333,6 +618,8 @@ const summary = {
   startedAt,
   finishedAt: new Date().toISOString(),
   counts: { pass: 0, fail: 0, info: 0 },
+  rateLimited: rateLimitedCount(),
+  site: { tech, languages },
   robotsGrid,
   ...(aiAccess ? { aiAccess } : {}),
   pages: evidencePages,
@@ -344,7 +631,8 @@ const outFile = opt('--out');
 if (outFile) writeFileSync(outFile, JSON.stringify(summary, null, 2));
 if (flag('--json')) console.log(JSON.stringify(summary, null, 2));
 else {
-  for (const r of results) console.log(`${r.result.toUpperCase().padEnd(4)}${r.confidence === 'medium' && r.result === 'fail' ? '?' : ' '} ${r.check.padEnd(16)} ${r.url}  ${r.detail}`);
+  for (const r of results) console.log(`${r.result.toUpperCase().padEnd(4)}${r.confidence === 'medium' && r.result === 'fail' ? '?' : ' '} ${r.check.padEnd(18)} ${r.url}  ${r.detail}`);
+  if (summary.rateLimited) console.log(`\nWARNING: ${summary.rateLimited} request(s) still answered 429 Too Many Requests after retries; those URLs are "not verified". Rerun with --delay 2000.`);
   console.log(`\n${summary.counts.pass} pass, ${summary.counts.fail} fail, ${summary.counts.info} info · ${startedAt} → ${summary.finishedAt}`);
   console.log('FAIL? = medium confidence (probable). Automated checks only: rendering, Core Web Vitals and indexing need seo-render.mjs and external tools (references/validation.md).');
 }

@@ -12,7 +12,8 @@ report it when it hurts users or search display, with the evidence.
 - [ ] Meta description present and unique: a sentence that summarises the page (service + place + benefit
       for local pages). Around 120–160 characters usually shows in full; Google often writes its own snippet.
 - [ ] Headings describe their section; one visible main heading (H1) is the usual pattern. Heading order
-      is an accessibility practice (WCAG advisory), not a ranking factor: low severity at most.
+      is an accessibility practice (WCAG advisory), not a ranking factor: low severity at most. No empty
+      heading tags (`headings` check).
 - [ ] Short, readable slug in the site language.
 - [ ] `alt` on informative images; `alt=""` on decorative ones.
 - [ ] Internal links: services ↔ related articles ↔ contact. No orphan page.
@@ -51,5 +52,7 @@ Organization checklist: `name`, `legalName`, `url`, `logo`, `image`, `descriptio
 Omit any field the user cannot confirm (e.g. no `priceRange` without real prices).
 
 Article author: the byline must contain the person's exact name so the article links to their Person
-entity. Validate: JSON parses (`scripts/seo-check.mjs`), Rich Results Test for eligible types, Schema
+entity. `seo-check.mjs` flags rich-result types missing a property Google lists as required
+(`json-ld-required`) and standalone articles without author, `datePublished` or headline (`article-markup`).
+Validate: JSON parses (`scripts/seo-check.mjs`), Rich Results Test for eligible types, Schema
 Markup Validator for the rest; values match the visible page and `seo/facts.md`.

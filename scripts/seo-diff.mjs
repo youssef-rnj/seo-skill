@@ -10,6 +10,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from './lib/http.mjs';
+import { compareFindings, compareUrls, findingsMarkdown, urlsMarkdown } from './lib/history.mjs';
 
 const args = process.argv.slice(2);
 const opt = (f) => {
@@ -58,7 +59,10 @@ if (sb && sa) {
     }
     L.push('');
   } else L.push(`Not comparable: rubric ${sb.rubric} before, ${sa.rubric} after. Re-score the "before" evidence with ${sa.rubric}.`, '');
+  L.push('## Findings', '', ...findingsMarkdown(compareFindings(sb, sa)));
 } else L.push('Not computed: pass --before-score and --after-score (seo-score.mjs output).', '');
+
+L.push('## URLs', '', ...urlsMarkdown(compareUrls(before, after)));
 
 // 3. Checks
 const tally = (rep) => {

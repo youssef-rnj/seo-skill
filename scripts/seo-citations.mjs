@@ -16,6 +16,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256, TOOL_VERSION } from './lib/http.mjs';
+import { redact } from './lib/redact.mjs';
 
 const args = process.argv.slice(2);
 const opt = (f, fallback) => {
@@ -196,7 +197,7 @@ for (const engine of active) {
           answerChars: r.text.length,
         });
       } catch (e) {
-        answers.push({ engine, model: ENGINES[engine].model(), prompt, run, at, error: String(e.message || e).slice(0, 200) });
+        answers.push({ engine, model: ENGINES[engine].model(), prompt, run, at, error: redact(String(e.message || e)).slice(0, 200) }); // providers may echo part of the key
       }
       console.error(`${engine} · run ${run} · ${prompt.slice(0, 60)} → ${answers.at(-1).error ? `error: ${answers.at(-1).error}` : answers.at(-1).cited ? 'cited' : 'not cited'}`);
     }
