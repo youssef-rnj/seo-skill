@@ -1,0 +1,19 @@
+{
+  "name": "seo-skill",
+  "private": true,
+  "type": "module",
+  "description": "Scripts of the seo-skill Claude skill. seo-check.mjs needs nothing; the optional tools are only for seo-render.mjs and seo-citations.mjs.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test \"scripts/test/*.test.mjs\""
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "^13.6.0",
+    "playwright": "^1.65.0"
+  }
+}
