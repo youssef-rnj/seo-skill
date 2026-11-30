@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { trace, sha256, TOOL_VERSION } from './lib/http.mjs';
 import { parseHtml } from './lib/html.mjs';
+import { redact } from './lib/redact.mjs';
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -87,6 +88,19 @@ for (const url of urls) {
     if (mobile) {
       const html = await page.content();
       rendered = { ...parseHtml(html, page.url()), sha256: sha256(html), overflowX: await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1) };
+      // Controls smaller than 24×24 CSS px (WCAG 2.2 target size, minimum). Links inside running text are
+      // exempt in WCAG, so inline links within paragraphs and list items are not counted. Information only.
+      rendered.smallTargets = await page.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [role=button]')) {
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          if (!r.width || !r.height || cs.visibility === 'hidden') continue;
+          if (cs.display === 'inline' && el.closest('p, li, td, dd')) continue;
+          if (r.width < 24 || r.height < 24) out.push(`${el.tagName.toLowerCase()} ${Math.round(r.width)}×${Math.round(r.height)} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30)}"`);
+        }
+        return out;
+      });
     }
     await ctx.close();
   }
@@ -100,6 +114,7 @@ for (const url of urls) {
   add('render-links', url, linkRatio < 0.5 ? 'fail' : 'pass', `internal links without JavaScript: ${comparison.raw.internalLinks} vs ${comparison.rendered.internalLinks} rendered`, { data: { ratio: linkRatio } });
   add('render-jsonld', url, comparison.raw.jsonld < comparison.rendered.jsonld ? 'fail' : 'pass', `JSON-LD blocks without JavaScript: ${comparison.raw.jsonld} vs ${comparison.rendered.jsonld} rendered`);
   add('mobile-overflow', url, rendered.overflowX ? 'fail' : 'pass', rendered.overflowX ? 'page wider than the 375 px viewport (horizontal scroll)' : 'no horizontal scroll at 375 px');
+  if (rendered.smallTargets?.length) add('tap-targets', url, 'info', `${rendered.smallTargets.length} control(s) smaller than 24×24 px at 375 px (WCAG 2.2 AA target size; spacing exception not evaluated), e.g. ${rendered.smallTargets.slice(0, 3).join('; ')}`, { data: { examples: rendered.smallTargets.slice(0, 20) } });
   pages.push({ url, comparison, screenshots: shots });
 }
 await browser.close();
@@ -173,8 +188,8 @@ for (const p of pages) {
     continue;
   }
   const query = async (body) => {
-    const res = await fetch(`https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=${encodeURIComponent(cruxKey)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, formFactor: 'PHONE' }) });
-    return res.status === 404 ? null : res.ok ? (await res.json()).record : { error: `${res.status} ${(await res.text()).slice(0, 120)}` };
+    const res = await fetch('https://chromeuxreport.googleapis.com/v1/records:queryRecord', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cruxKey }, // key in a header, never in the URL body: JSON.stringify({ ...body, formFactor: 'PHONE' }) });
+    return res.status === 404 ? null : res.ok ? (await res.json()).record : { error: redact(`${res.status} ${(await res.text()).slice(0, 120)}`) };
   };
   let record = await query({ url: p.url });
   let scope = 'page';

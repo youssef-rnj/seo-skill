@@ -1,0 +1,157 @@
+// Unit tests for the modules added in 2.1: sitemap, schema, duplicates, languages, technology, links, redaction, history.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseSitemap, lastmodNotes } from '../lib/sitemap.mjs';
+import { checkStructuredData, idIndex } from '../lib/schema.mjs';
+import { nearDuplicates, responsiveDuplicates } from '../lib/dupes.mjs';
+import { responsiveBlocks, responsiveVisibility, parseHtml, elementEnd } from '../lib/html.mjs';
+import { hreflangCodeProblem, detectLanguage, hreflangIssues, ISO_COUNTS } from '../lib/i18n.mjs';
+import { detectTech, clientOnly } from '../lib/tech.mjs';
+import { classifyLink } from '../lib/links.mjs';
+import { redact } from '../lib/redact.mjs';
+import { compareFindings, compareUrls, recurringFindings } from '../lib/history.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+test('sitemap: entities decoded, relative loc flagged, lastmod checks', () => {
+  const sm = parseSitemap('<urlset><url><loc>https://x.test/a?b=1&amp;c=2</loc><lastmod>2026-01-01</lastmod></url><url><loc>/rel</loc><lastmod>01/02/2026</lastmod></url></urlset>');
+  assert.equal(sm.kind, 'urlset');
+  assert.equal(sm.entries[0].loc, 'https://x.test/a?b=1&c=2');
+  assert.match(sm.problems[0], /not absolute/);
+  assert.match(lastmodNotes(sm.entries)[0], /invalid <lastmod>/);
+  const future = lastmodNotes([{ loc: 'https://x.test/', lastmod: '2099-01-01' }], new Date('2026-11-30'));
+  assert.match(future[0], /in the future/);
+  assert.equal(parseSitemap('<sitemapindex><sitemap><loc>https://x.test/s.xml</loc></sitemap></sitemapindex>').kind, 'sitemapindex');
+});
+
+test('schema: required properties, breadcrumb items, @id references across blocks, nested list articles skipped', () => {
+  const org = { '@context': 'https://schema.org', '@type': 'Organization', '@id': 'https://x.test/#org', name: 'X' };
+  const post = { '@context': 'https://schema.org', '@type': 'BlogPosting', headline: 'H', datePublished: '2026-01-01', author: { '@id': 'https://x.test/#org' } };
+  assert.deepEqual(checkStructuredData(post, idIndex([org, post])).article, []);
+  assert.equal(checkStructuredData(post).article[0].missing[0], 'author.name', 'unresolved reference has no name');
+  const crumbs = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: 'https://x.test/' }, { '@type': 'ListItem', item: 'https://x.test/a' }] };
+  assert.deepEqual(checkStructuredData(crumbs).required[0].missing, ['position', 'name']);
+  const list = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: [{ '@type': 'ListItem', position: 1, item: { '@type': 'BlogPosting', headline: 'x' } }] };
+  const r = checkStructuredData(list);
+  assert.equal(r.required.length + r.article.length, 0, 'ItemList items and summaries are not breadcrumb items or standalone articles');
+  assert.deepEqual(checkStructuredData({ '@context': 'https://schema.org', '@type': 'Electrician', name: 'E' }).required[0].missing, ['address']);
+  assert.equal(checkStructuredData({ '@context': 'https://schema.org', '@type': 'Service', provider: { '@type': 'LocalBusiness', '@id': 'https://x.test/#org' } }).required.length, 0, 'references are not checked');
+  assert.match(checkStructuredData({ '@context': 'http://example.org', '@type': 'Thing' }).context[0], /expected https:\/\/schema.org/);
+});
+
+test('responsive duplicates: Tailwind and Bootstrap pairs, nested matches dropped, short blocks ignored', () => {
+  assert.equal(responsiveVisibility('flex lg:hidden'), 'small-only');
+  assert.equal(responsiveVisibility('hidden lg:flex'), 'large-only');
+  assert.equal(responsiveVisibility('d-none d-md-block'), 'large-only');
+  assert.equal(responsiveVisibility('d-md-none'), 'small-only');
+  assert.equal(responsiveVisibility('overflow-hidden sm:px-6'), null);
+  const text = 'un deux trois quatre cinq six sept huit neuf dix';
+  const html = `<body><div class="lg:hidden"><p>${text}</p><span class="sm:hidden">${text}</span></div><section class="hidden lg:block"><h2>T</h2><p>${text}</p></section><span class="sm:hidden">Menu</span><span class="hidden sm:inline">Menu</span></body>`;
+  const blocks = responsiveBlocks(html);
+  assert.equal(elementEnd(html, html.indexOf('<section')), html.indexOf('</section>') + '</section>'.length);
+  const d = responsiveDuplicates(blocks);
+  assert.equal(d.length, 1);
+  assert.equal(d[0].headings, 1);
+});
+
+test('near duplicates: identical long texts match, short or different ones do not', () => {
+  const long = Array.from({ length: 80 }, (_, i) => `mot${i}`).join(' ');
+  const pairs = nearDuplicates([{ url: 'a', text: long }, { url: 'b', text: long + ' fin' }, { url: 'c', text: 'court texte' }, { url: 'd', text: Array.from({ length: 80 }, (_, i) => `autre${i}`).join(' ') }]);
+  assert.deepEqual(pairs.map((p) => [p.a, p.b]), [['a', 'b']]);
+});
+
+test('languages: hreflang codes, detection, return links, canonical conflicts', () => {
+  assert.equal(ISO_COUNTS.languages, 184);
+  assert.equal(ISO_COUNTS.regions, 249);
+  for (const ok of ['fr', 'fr-BE', 'en-GB', 'zh-Hant-TW', 'es-419', 'x-default']) assert.equal(hreflangCodeProblem(ok), null, ok);
+  assert.match(hreflangCodeProblem('en-UK'), /use GB/);
+  assert.match(hreflangCodeProblem('fr_BE'), /hyphen/);
+  assert.match(hreflangCodeProblem('eng'), /not an ISO 639-1/);
+  const nl = 'Wij helpen ondernemers en bedrijven met hun juridische vragen. Het team van ons kantoor is er voor u en voor uw bedrijf. Wij werken met zelfstandigen en kleine ondernemingen die niet willen wachten, en wij geven een duidelijk antwoord op elke vraag die u ons stelt over de oprichting van uw vennootschap of over de regels die voor uw sector gelden.';
+  assert.equal(detectLanguage(nl).lang, 'nl');
+  assert.equal(detectLanguage('Bonjour'), null);
+  const ar = 'مرحبا بكم في موقعنا الرسمي، نحن نقدم خدمات الاستشارات القانونية والإدارية للشركات الصغيرة والمتوسطة في بلجيكا وخارجها منذ سنوات طويلة';
+  assert.equal(detectLanguage(`${ar} ${ar}`).lang, 'ar');
+  const pages = new Map([
+    ['https://x.test/fr', { url: 'https://x.test/fr', status: 200, canonical: 'https://x.test/fr', lang: 'fr', hreflang: [{ lang: 'fr', href: 'https://x.test/fr' }, { lang: 'nl', href: 'https://x.test/nl' }, { lang: 'en', href: 'https://x.test/en' }] }],
+    ['https://x.test/nl', { url: 'https://x.test/nl', status: 200, canonical: 'https://x.test/fr', lang: 'nl', hreflang: [{ lang: 'nl', href: 'https://x.test/nl' }, { lang: 'fr', href: 'https://x.test/fr' }] }],
+    ['https://x.test/en', { url: 'https://x.test/en', status: 429 }],
+  ]);
+  const i = hreflangIssues(pages);
+  assert.match(i.canonical[0].detail, /canonical is https:\/\/x.test\/fr/);
+  assert.match(i.target[0].detail, /alternate nl https:\/\/x.test\/nl is not canonical/);
+  assert.equal(i.unknownTargets, 1, 'a rate-limited alternate is unknown, not broken');
+});
+
+test('technology: Next.js, WordPress with plugins, client-only rendering', () => {
+  const next = detectTech('<script src="/_next/static/chunks/a.js"></script><script>self.__next_f.push([1,""])</script>', new Headers({ 'x-nextjs-cache': 'HIT' }));
+  assert.equal(next.stack, 'nextjs');
+  assert.ok(next.detected.some((d) => d.name === 'Next.js App Router'));
+  const wp = detectTech('<link rel="stylesheet" href="/wp-content/themes/t/style.css"><!-- This site is optimized with the Yoast SEO plugin --><div class="wpml-ls"></div>', {}, 'WordPress 6.8');
+  assert.equal(wp.stack, 'wordpress');
+  assert.deepEqual(wp.detected.filter((d) => d.kind !== 'cms').map((d) => d.name), ['Yoast SEO', 'WPML']);
+  assert.equal(clientOnly('<html><body><div id="root"></div><script type="module" src="/assets/index-abc.js"></script></body></html>'), true);
+  assert.equal(clientOnly(`<html><body><main>${'mot '.repeat(50)}</main><script src="/a.js"></script></body></html>`), false);
+});
+
+test('links: only 404/410 and unknown domains count as broken; bot walls are unverified', () => {
+  assert.equal(classifyLink(404).state, 'broken');
+  assert.equal(classifyLink(410).state, 'broken');
+  assert.equal(classifyLink(undefined, 'ENOTFOUND').state, 'broken');
+  for (const s of [403, 429, 999, 500]) assert.equal(classifyLink(s).state, 'unverified', String(s));
+  assert.equal(classifyLink(undefined, 'TimeoutError').state, 'unverified');
+  assert.equal(classifyLink(301).state, 'ok');
+});
+
+test('redaction: provider keys, bearer tokens, key parameters and exact env values', () => {
+  const s = redact('Incorrect API key provided: sk-proj-****abcd1234. Bearer abcdefghijk123 https://a.test/?key=AIzaSyA1234567890123456789012 sk-ant-api03-xyzxyzxyz', { MY: 'x', GEMINI_API_KEY: 'secret-value-123' });
+  assert.ok(!/sk-proj|abcdefghijk123|AIza|sk-ant/.test(s), s);
+  assert.match(s, /Bearer \[REDACTED\]/);
+  assert.match(s, /\?key=\[REDACTED\]/);
+  assert.equal(redact('value secret-value-123 here', { GEMINI_API_KEY: 'secret-value-123' }), 'value [REDACTED] here');
+});
+
+test('history: new, resolved and persisting findings; URL changes; recurring and regressed', () => {
+  const s1 = { rubric: 'v4', findings: [{ id: 'TECH-soft-404', severity: 'high', status: 'Confirmed', count: 1 }, { id: 'PAGE-title', severity: 'high', status: 'Confirmed', count: 3 }] };
+  const s2 = { rubric: 'v4', findings: [{ id: 'PAGE-title', severity: 'high', status: 'Confirmed', count: 1 }, { id: 'IMG-images-alt', severity: 'medium', status: 'Confirmed', count: 2 }] };
+  const c = compareFindings(s1, s2);
+  assert.deepEqual([c.appeared.map((f) => f.id), c.resolved.map((f) => f.id), c.persisting.map((f) => f.id)], [['IMG-images-alt'], ['TECH-soft-404'], ['PAGE-title']]);
+  assert.equal(compareFindings({ rubric: 'v3', findings: [] }, s2).comparable, false);
+  const u = compareUrls({ pages: [{ url: 'a', status: 200, finalUrl: 'a' }, { url: 'b', status: 200, finalUrl: 'b' }] }, { pages: [{ url: 'a', status: 404, finalUrl: 'a' }, { url: 'c', status: 200, finalUrl: 'c' }] });
+  assert.deepEqual([u.added, u.removed, u.changed.map((x) => x.url)], [['c'], ['b'], ['a']]);
+  const rec = recurringFindings([{ id: 'r1', findings: ['A', 'B'] }, { id: 'r2', findings: ['B'] }, { id: 'r3', findings: ['A', 'B'] }]);
+  assert.deepEqual(rec.map((r) => [r.id, r.seen, r.regressed, r.open]), [['A', 2, true, true], ['B', 3, false, true]]);
+});
+
+test('seo-history CLI: add two runs, list, compare, recurring', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seo-hist-'));
+  const hist = join(dir, 'history');
+  const r = (check, result, url = 'https://x.test/') => ({ check, url, result, confidence: 'high', detail: '' });
+  const mk = (name, startedAt, results, pages) => {
+    const f = join(dir, name);
+    writeFileSync(f, JSON.stringify({ tool: 'seo-check 2.1.0', rubric: 'v4', target: ['https://x.test/'], startedAt, results, pages }));
+    return f;
+  };
+  const node = process.execPath;
+  const cli = join(here, '..', 'seo-history.mjs');
+  const c1 = mk('c1.json', '2026-11-01T10:00:00.000Z', [r('status', 'pass'), r('soft-404', 'fail'), r('title', 'pass')], [{ url: 'https://x.test/', status: 200, finalUrl: 'https://x.test/' }]);
+  const c2 = mk('c2.json', '2026-11-08T10:00:00.000Z', [r('status', 'pass'), r('soft-404', 'pass'), r('title', 'fail')], [{ url: 'https://x.test/', status: 200, finalUrl: 'https://x.test/' }, { url: 'https://x.test/new', status: 200, finalUrl: 'https://x.test/new' }]);
+  execFileSync(node, [cli, 'add', '--check', c1, '--label', 'before', '--dir', hist]);
+  execFileSync(node, [cli, 'add', '--check', c2, '--label', 'after', '--dir', hist]);
+  const index = JSON.parse(readFileSync(join(hist, 'index.json'), 'utf8'));
+  assert.equal(index.runs.length, 2);
+  assert.equal(index.site, 'x.test');
+  const list = execFileSync(node, [cli, 'list', '--dir', hist], { encoding: 'utf8' });
+  assert.match(list, /\| after \| v4 \| \d+\/100 \| [+-]\d+ \|/);
+  const cmp = execFileSync(node, [cli, 'compare', '--dir', hist], { encoding: 'utf8' });
+  assert.match(cmp, /New: 1 · Resolved: 1 · Still open: 0/);
+  assert.match(cmp, /Pages added: 1/);
+  const rec = execFileSync(node, [cli, 'recurring', '--dir', hist], { encoding: 'utf8' });
+  assert.match(rec, /No finding seen in two or more runs/);
+  assert.throws(() => execFileSync(node, [cli, 'add', '--check', c2, '--dir', hist], { stdio: 'pipe' }), /already in the history/);
+});

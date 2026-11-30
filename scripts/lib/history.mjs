@@ -1,0 +1,74 @@
+// Regression helpers shared by seo-diff.mjs and seo-history.mjs: findings that appeared, were resolved or
+// persist between two runs, URL changes, and problems that keep coming back across runs. Pure functions.
+
+// check: seo-check evidence JSON → Map url → { status, finalUrl } (HTML/XML responses recorded in `pages`).
+export function urlStates(check) {
+  const m = new Map();
+  for (const p of check?.pages ?? []) if (!m.has(p.url)) m.set(p.url, { status: p.status, finalUrl: p.finalUrl });
+  return m;
+}
+
+export function compareUrls(beforeCheck, afterCheck) {
+  const b = urlStates(beforeCheck);
+  const a = urlStates(afterCheck);
+  const added = [...a.keys()].filter((u) => !b.has(u)).sort();
+  const removed = [...b.keys()].filter((u) => !a.has(u)).sort();
+  const changed = [...a.keys()]
+    .filter((u) => b.has(u) && (b.get(u).status !== a.get(u).status || b.get(u).finalUrl !== a.get(u).finalUrl))
+    .map((u) => ({ url: u, before: b.get(u), after: a.get(u) }));
+  return { added, removed, changed };
+}
+
+// scores: seo-score outputs (same rubric). Findings are matched by ID (one finding per check, so IDs are stable).
+export function compareFindings(beforeScore, afterScore) {
+  const b = new Map((beforeScore?.findings ?? []).map((f) => [f.id, f]));
+  const a = new Map((afterScore?.findings ?? []).map((f) => [f.id, f]));
+  const appeared = [...a.values()].filter((f) => !b.has(f.id));
+  const resolved = [...b.values()].filter((f) => !a.has(f.id));
+  const persisting = [...a.values()]
+    .filter((f) => b.has(f.id))
+    .map((f) => ({ ...f, before: { severity: b.get(f.id).severity, status: b.get(f.id).status, count: b.get(f.id).count } }));
+  const comparable = !beforeScore || !afterScore || beforeScore.rubric === afterScore.rubric;
+  return { comparable, appeared, resolved, persisting };
+}
+
+// runs: [{ id, findings: [id…] }] oldest first. Returns per finding: runs seen, first/last seen, and whether
+// it came back after being resolved (regression). Only findings seen in ≥ minRuns runs, or regressed, are listed.
+export function recurringFindings(runs, { minRuns = 2 } = {}) {
+  const out = new Map();
+  runs.forEach((run, i) => {
+    for (const id of run.findings) {
+      const e = out.get(id) || { id, seen: 0, runs: [], firstSeen: run.id, lastSeen: run.id, regressed: false };
+      if (e.runs.length && e.runs.at(-1) !== i - 1) e.regressed = true; // absent in between, back now
+      e.seen++;
+      e.runs.push(i);
+      e.lastSeen = run.id;
+      out.set(id, e);
+    }
+  });
+  const last = runs.length - 1;
+  return [...out.values()]
+    .map((e) => ({ id: e.id, seen: e.seen, of: runs.length, firstSeen: e.firstSeen, lastSeen: e.lastSeen, open: e.runs.at(-1) === last, regressed: e.regressed }))
+    .filter((e) => e.seen >= minRuns || e.regressed)
+    .sort((x, y) => Number(y.regressed) - Number(x.regressed) || y.seen - x.seen || x.id.localeCompare(y.id));
+}
+
+export function findingsMarkdown(cmp) {
+  const L = [];
+  if (!cmp.comparable) return ['Findings not compared: the two scores use different rubric versions. Re-score both evidence files with the same seo-score.mjs.', ''];
+  const row = (f, extra = '') => `| ${f.id} | ${f.severity} | ${f.status} | ${f.count ?? ''} | ${f.title}${extra} |`;
+  L.push(`New: ${cmp.appeared.length} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
+  if (cmp.appeared.length) L.push('**New findings**', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.appeared.map((f) => row(f)), '');
+  if (cmp.resolved.length) L.push('**Resolved** (no longer found with the same checks)', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.resolved.map((f) => row(f)), '');
+  if (cmp.persisting.length)
+    L.push('**Still open**', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.persisting.map((f) => row(f, f.before.count !== f.count ? ` (pages ${f.before.count} → ${f.count})` : '')), '');
+  return L;
+}
+
+export function urlsMarkdown(u) {
+  const L = [`Pages added: ${u.added.length} · removed: ${u.removed.length} · status or redirect changed: ${u.changed.length}`, ''];
+  if (u.changed.length) L.push('| URL | Before | After |', '|---|---|---|', ...u.changed.slice(0, 50).map((c) => `| ${c.url} | ${c.before.status}${c.before.finalUrl !== c.url ? ` → ${c.before.finalUrl}` : ''} | ${c.after.status}${c.after.finalUrl !== c.url ? ` → ${c.after.finalUrl}` : ''} |`), '');
+  if (u.added.length) L.push(`Added: ${u.added.slice(0, 20).join(', ')}${u.added.length > 20 ? ' …' : ''}`, '');
+  if (u.removed.length) L.push(`No longer checked: ${u.removed.slice(0, 20).join(', ')}${u.removed.length > 20 ? ' …' : ''} (removed from the sitemap, or outside --limit)`, '');
+  return L;
+}
