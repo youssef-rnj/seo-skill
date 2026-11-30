@@ -1,6 +1,8 @@
 # Technical SEO checklist
 
 Templates: `templates/nextjs/` (Next.js App Router), `templates/static/` (Vite, static, any server).
+Platform specifics (where each setting lives in Next.js, WordPress, other CMS, multilingual sites):
+`references/platforms.md`.
 Items marked ⚠ are high-impact: follow `references/change-safety.md` (current state, approval, rollback)
 and verify with `references/validation.md`.
 
@@ -9,18 +11,24 @@ and verify with `references/validation.md`.
 - [ ] ⚠ Canonical tag on every page, self-referencing, absolute URL, no query parameters.
 - [ ] Real 404 status for missing pages (not a 200 "not found" page).
 - [ ] Trailing slash policy consistent (one form 301s to the other).
+- [ ] Permanent moves use 301 or 308, not 302/307.
+- [ ] One canonical per page (theme and plugin not both printing one); a canonical that points elsewhere
+      targets a live, indexable page.
+- [ ] Paginated series: page 2+ keeps its own canonical (not page 1); pages linked with `<a href>`.
 
 ## Crawling
 - [ ] ⚠ robots.txt (`templates/*/robots*`): allow public pages, block `/api/`, `/admin/` and build internals,
       `Sitemap:` line. Allow search and answer crawlers. Training crawlers: owner's decision (`references/ai-search.md`).
 - [ ] Never list a secret admin URL in robots.txt; give it `noindex` (meta + `X-Robots-Tag`) and auth.
+- [ ] ⚠ Never disallow the CSS and JavaScript the pages need (`/_next/static/`, `/wp-includes/`, `/assets/`).
 - [ ] XML sitemap: all indexable, canonical pages and articles, absolute URLs, real `lastmod` (last visible
       change; Google uses it only if consistently accurate), no `priority`/`changefreq` (Google and Bing ignore them). Articles added automatically from the CMS.
 - [ ] ⚠ `noindex` on thank-you, login, admin, search results, cart and other private pages.
 
 ## Rendering
 - [ ] ⚠ Main text, headings and links present in the HTML the server sends (SSR, SSG or prerender).
-- [ ] No duplicated content in server HTML (carousel clones are added client-side after hydration).
+- [ ] No duplicated content in server HTML (carousel clones are added client-side after hydration; one
+      responsive block rather than a mobile copy and a desktop copy of the same section).
 - [ ] No content hidden behind clicks that Google cannot reach (tabs are fine if in the HTML).
 
 ## Security headers (server or framework)
@@ -40,7 +48,7 @@ and verify with `references/validation.md`.
       width + `height:auto`) so the layout does not change; measure rendered sizes before/after.
 
 ## Mobile
-- [ ] Viewport meta, readable at 375 px, no horizontal scroll. Tap targets at least 24×24 px (WCAG 2.2 AA);
+- [ ] Viewport meta without `user-scalable=no` or `maximum-scale` below 2, readable at 375 px, no horizontal scroll. Tap targets at least 24×24 px (WCAG 2.2 AA);
       44×44 px recommended (AAA).
 
 ## Build safety

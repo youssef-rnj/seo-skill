@@ -1,0 +1,67 @@
+# Changelog
+
+Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
+scores are not comparable with older ones without re-scoring the old evidence.
+
+## 2.1.0 — 2026-11-30 (rubric v4)
+
+### Added
+- **Checks** in `seo-check.mjs`: canonical conflicts (several tags or Link header) and canonical targets
+  (broken, redirected, `noindex`, chained); robots.txt blocking the site's own scripts and stylesheets;
+  temporary redirects for permanent moves; heading structure (no H1, empty headings; order and several
+  H1 as accessibility notes); zoom-blocking viewport; client-only rendering hint from server HTML;
+  required properties for Google rich-result types and article author/date; near-duplicate pages;
+  sections duplicated for mobile and desktop (`duplicate-responsive`, information); pagination canonicals;
+  sitemap `noindex`/canonical contradictions and `lastmod` quality; `<main>` presence (information).
+- **Multilingual**: hreflang codes (ISO 639-1 / ISO 3166-1), return links, targets, canonical conflicts,
+  `x-default` note, declared vs detected language, untranslated language copies, site languages summary.
+- **Options**: `--external` (external links, HEAD then GET, bot walls reported as unverifiable),
+  `--redirect-map FILE` (migration map: one 301/308 hop to the mapped URL), `--delay MS`.
+- **Technology detection** (`tech` line): Next.js (App/Pages Router), WordPress with SEO and translation
+  plugins, other CMS and builders, client-rendered apps, CDN/host; guidance in `references/platforms.md`.
+- **Scoring (rubric v4)**: a basis per rule (indexing, signal, display, ai-access, practice, consistency)
+  so best practices are never presented as ranking factors; data coverage (pages, weight with evidence,
+  option groups not run); confidence and detected/suspected/unverified state per finding; impact, fix and
+  verification text per finding in `seo-score.mjs --md`.
+- `seo-history.mjs`: portable run history (`seo/history/`), `list`, `compare` (new, resolved, still open
+  findings; URL changes), `recurring` (repeated and regressed findings).
+- `seo-diff.mjs`: new/resolved findings and URL changes sections.
+- `seo-logs.mjs`: crawler hits and AI-assistant referrals from a local access log.
+- `seo-render.mjs`: tap targets smaller than 24×24 px at 375 px (information).
+- Docs: `references/platforms.md`, `references/monitoring.md`, `references/troubleshooting.md`, this changelog.
+- Tests: 41 (fixture site with one defect per new check; unit tests for every new module).
+
+### Fixed
+- Gzipped sitemaps (`.xml.gz`) were read as empty.
+- No sitemap fallback when robots.txt has no `Sitemap:` line: `/sitemap.xml`, `/sitemap_index.xml`,
+  `/wp-sitemap.xml` are tried.
+- A rate-limited site (429) was reported as broken pages and a soft 404; requests now retry after
+  `Retry-After` or a backoff, slow down for that host, and report "not verified" when still refused.
+- A page reached twice (home redirect to a sitemap URL) was checked twice, and its hreflang data could be
+  overwritten.
+- CrUX API key moved from the URL query to a header; provider error messages are redacted before being
+  printed or saved.
+- `sitemap-url` applied to command-line URLs that were not in the sitemap.
+
+### Changed
+- `h1` (information) replaced by `headings`.
+- Text output column widened for the longer check names.
+
+## 2.0.0 — 2026-11-30 (rubric v3), PR #2
+
+- `seo-check.mjs` 2.0: no dependencies, AI crawler robots grid, `--ai-bots` user-agent access test,
+  `--facts`, snippet directives, soft 404, frozen evidence with SHA-256.
+- `seo-render.mjs`: raw vs rendered, Lighthouse median, CLS culprits, screenshots, CrUX.
+- Rubric v3 computed by `seo-score.mjs` (measured vs judged findings, Content scored only after review,
+  critical cap 49); `seo-diff.mjs` before/after; `seo-citations.mjs` billed citation panel (dry run unless
+  `--yes`); 21 tests.
+
+## 1.1.0 — 2026-11-25 (rubric v2), PR #1
+
+- Evidence-based findings, confidence levels, reproducible scoring v2, AI-search claims checked against
+  official documentation, change-safety and validation references, template bug fixes; skill renamed
+  `seo-skill`.
+
+## 1.0.0 — 2026-11-21
+
+- First version: SEO and AI-search setup method, references and templates for Next.js and static sites.

@@ -188,7 +188,8 @@ for (const p of pages) {
     continue;
   }
   const query = async (body) => {
-    const res = await fetch('https://chromeuxreport.googleapis.com/v1/records:queryRecord', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cruxKey }, // key in a header, never in the URL body: JSON.stringify({ ...body, formFactor: 'PHONE' }) });
+    // The key goes in a header, never in the URL (URLs end up in logs and proxies).
+    const res = await fetch('https://chromeuxreport.googleapis.com/v1/records:queryRecord', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cruxKey }, body: JSON.stringify({ ...body, formFactor: 'PHONE' }) });
     return res.status === 404 ? null : res.ok ? (await res.json()).record : { error: redact(`${res.status} ${(await res.text()).slice(0, 120)}`) };
   };
   let record = await query({ url: p.url });

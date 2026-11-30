@@ -20,4 +20,6 @@
    directories to the new URLs.
 6. **Search Console**: remove the old site's sitemaps; submit the new one; request indexing of key pages.
 7. **Verify**: every mapped old URL answers one 301 to the right page, which returns 200, as an anonymous
-   visitor (`node scripts/seo-check.mjs <old URLs…>`); new pages still return 200.
+   visitor. Write the map as `old-url new-url` lines (`seo/redirects.csv`, comma, tab or `->` also work) and run
+   `node <skill>/scripts/seo-check.mjs <new home> --redirect-map seo/redirects.csv`: every row must pass.
+   New pages still return 200 (`seo-check.mjs <new home>`).

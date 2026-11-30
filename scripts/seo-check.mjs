@@ -599,7 +599,8 @@ if (factsFile) {
 const homePage = pages.find((p) => new URL(p.url).pathname === '/') ?? pages[0];
 const tech = homePage ? detectTech(homePage.body, homePage.headers, homePage.generator) : null;
 const languages = siteLanguages(targets, pages);
-if (tech) add('tech', homePage.url, 'info', `${tech.detected.map((d) => `${d.name} (${d.evidence})`).join('; ') || 'no known platform marker'}${tech.server ? `; server: ${tech.server}` : ''} → guidance: references/platforms.md#${tech.stack}`, { data: tech });
+const SECTION = { nextjs: 'Next.js', wordpress: 'WordPress', 'other-cms': 'Other CMS and site builders', spa: 'Client-rendered apps', 'static-or-other': 'Static sites and other stacks' };
+if (tech) add('tech', homePage.url, 'info', `${tech.detected.map((d) => `${d.name} (${d.evidence})`).join('; ') || 'no known platform marker'}${tech.server ? `; server: ${tech.server}` : ''} → guidance: references/platforms.md, section "${SECTION[tech.stack]}"${languages.multilingual ? ' and "Multilingual sites"' : ''}`, { data: { ...tech, guidance: [SECTION[tech.stack], ...(languages.multilingual ? ['Multilingual sites'] : [])] } });
 add('languages', origin, 'info', languages.multilingual ? `multilingual: hreflang ${languages.hreflang.join(', ') || 'none'}; path prefixes ${Object.keys(languages.pathPrefixes).join(', ') || 'none'}; <html lang> ${languages.htmlLang.join(', ') || 'none'}` : `one language (<html lang> ${languages.htmlLang.join(', ') || 'missing'})`, { data: languages });
 
 const summary = {

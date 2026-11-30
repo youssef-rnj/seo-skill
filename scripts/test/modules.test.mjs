@@ -15,6 +15,7 @@ import { detectTech, clientOnly } from '../lib/tech.mjs';
 import { classifyLink } from '../lib/links.mjs';
 import { redact } from '../lib/redact.mjs';
 import { compareFindings, compareUrls, recurringFindings } from '../lib/history.mjs';
+import { readdirSync } from 'node:fs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -154,4 +155,28 @@ test('seo-history CLI: add two runs, list, compare, recurring', () => {
   const rec = execFileSync(node, [cli, 'recurring', '--dir', hist], { encoding: 'utf8' });
   assert.match(rec, /No finding seen in two or more runs/);
   assert.throws(() => execFileSync(node, [cli, 'add', '--check', c2, '--dir', hist], { stdio: 'pipe' }), /already in the history/);
+});
+
+test('every script and module parses (node --check)', () => {
+  const files = [...readdirSync(join(here, '..')).filter((f) => f.endsWith('.mjs')).map((f) => join(here, '..', f)), ...readdirSync(join(here, '..', 'lib')).map((f) => join(here, '..', 'lib', f))];
+  for (const f of files) execFileSync(process.execPath, ['--check', f]);
+  assert.ok(files.length >= 15);
+});
+
+test('seo-logs: crawler hits by claimed user agent, AI referrals by Referer and utm_source', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seo-logs-'));
+  const log = join(dir, 'access.log');
+  const l = (path, status, ref, ua) => `1.2.3.4 - - [30/Nov/2026:10:00:00 +0100] "GET ${path} HTTP/1.1" ${status} 123 "${ref}" "${ua}"`;
+  writeFileSync(log, [
+    l('/', 200, '-', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'),
+    l('/a', 404, '-', 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot'),
+    l('/services', 200, 'https://www.perplexity.ai/search?q=x', 'Mozilla/5.0 Chrome/140'),
+    l('/contact?utm_source=chatgpt.com', 200, '-', 'Mozilla/5.0 Chrome/140'),
+    'garbage line',
+  ].join('\n'));
+  const rep = JSON.parse(execFileSync(process.execPath, [join(here, '..', 'seo-logs.mjs'), log, '--json'], { encoding: 'utf8' }));
+  assert.equal(rep.crawlers.Googlebot.hits, 1);
+  assert.equal(rep.crawlers['OAI-SearchBot'].status['404'], 1);
+  assert.deepEqual(rep.aiReferrals, { Perplexity: 1, 'ChatGPT (utm_source)': 1 });
+  assert.equal(rep.skipped, 1);
 });

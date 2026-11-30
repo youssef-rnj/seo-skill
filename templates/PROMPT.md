@@ -20,7 +20,7 @@ them TO VERIFY); ask before every deploy, publish or external submission; never 
 every finding its evidence, source and confidence; never say a check passed unless it ran; check
 desktop and 375 px; stop after each step and wait for my OK.
 
-Steps: 1 audit with an internal score /100 computed by the skill's scripts from saved evidence (read only) · 2 technical fixes · 3 AI-search readiness · 4 Search
+Steps: 1 audit with an internal score /100 computed by the skill's scripts from saved evidence, kept in a run history (read only) · 2 technical fixes · 3 AI-search readiness · 4 Search
 Console, Bing, Google Business Profile · 5 content plan as drafts · 6 visibility kit · 7 report with
 before/after score and next 3 actions.
 
@@ -28,8 +28,7 @@ before/after score and next 3 actions.
 
 ## Quick audit only
 
-> Audit [https://example.com] for SEO and AI search. Read only: internal score out of 100 (technical 22,
-> content 23, on-page 20, structured data 10, performance 10, AI readiness 10, images 5; rubric v3, computed by
-> seo-score.mjs from the evidence files) and
-> the top 10 fixes by impact, each with evidence, source and confidence. List what could not be checked.
-> Change nothing, invent nothing.
+> Audit [https://example.com] for SEO and AI search. Read only: internal score out of 100 computed by the
+> skill's seo-score.mjs from the evidence files (current rubric, with its data coverage), and the top 10 fixes
+> by impact, each with evidence, source, confidence and whether it is an indexing rule or a best practice.
+> List what could not be checked. Change nothing, invent nothing.
