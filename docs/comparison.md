@@ -11,7 +11,7 @@ quickly: corrections are welcome (open an issue or a pull request). Star counts 
 | Category weights | Technical 22, Content 23, On-page 20, Schema 10, Performance 10, AI 10, Images 5 | Same weights | — | Different (GEO) | Lighthouse's |
 | Before/after and history | Yes: `seo-diff`, `seo-history` (new, resolved, recurring findings) | Not verified | No | Not verified | Lighthouse CI server keeps history |
 | CI gate / GitHub Action | Yes: `action.yml`, `seo-gate` (critical, high, new, regression, min score) | Not documented as an action | No | No | Yes (budgets, assertions) |
-| Automated tests in the repo | 58 `node:test` tests and a synthetic benchmark, CI on Node 18–24 / Linux, Windows, macOS | Yes: ruff, pytest, portability and security scans | `tests/`, `evals/` and workflows (content not verified) | `tests/` (CI not verified) | Yes |
+| Automated tests in the repo | 66 `node:test` tests and a synthetic benchmark, CI on Node 18–24 / Linux, Windows, macOS | Yes: ruff, pytest, portability and security scans | `tests/`, `evals/` and workflows (content not verified) | `tests/` (CI not verified) | Yes |
 | Agents documented | Claude Code tested; install for `.agents/skills` agents (Codex, Copilot, Cursor, Gemini CLI, OpenCode, Windsurf, Amp) | Claude Code | Claude Code and Codex plugins, `npx skills add` | Claude Code | Not agents |
 | GEO / AI search | Crawler access in robots.txt and at the server, snippet controls, AI referrals from logs, billed citation panel (dry run by default) | AI crawlers, brand mentions, llms.txt, WebMCP, paid extensions | AI crawler tiers, llms.txt, citation sampling | Citability, brand scanning, llms.txt generator | None |
 | License | MIT | MIT | MIT | MIT | Apache-2.0 / MIT |

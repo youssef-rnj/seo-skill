@@ -20,7 +20,7 @@ approved, reversible step at a time.
 ```bash
 npx -y github:youssef-rnj/seo-skill demo                                  # 1. try it: local demo site, no network
 npx -y github:youssef-rnj/seo-skill install                               # 2. add the skill to your agents
-npx -y github:youssef-rnj/seo-skill check https://example.com --links     # 3. or run the checker directly
+npx -y github:youssef-rnj/seo-skill audit https://example.com --links --format html --out-dir seo-report   # 3. or audit directly
 ```
 
 Then ask your agent: *"Audit https://example.com for SEO and AI search"*. Details for each agent, Git installs and
@@ -52,7 +52,7 @@ how to verify the fix. Scoring method: [references/audit-scoring.md](references/
 | | How | For |
 |---|---|---|
 | **Agent skill** | `seo-skill install`, then talk to your agent | Full workflow: audit → approved fixes → validation → before/after report |
-| **Command line** | `seo-skill check`, `score`, `diff`, `history`, `gate`, `logs` | Scripts, cron jobs, quick checks |
+| **Command line** | `seo-skill audit` (evidence + score + Markdown/JSON/HTML report), `compare`, `check`, `score`, `history`, `gate`, `logs` | Scripts, cron jobs, quick checks |
 | **GitHub Action** | `uses: youssef-rnj/seo-skill@main` | Fail a pull request on new SEO problems or a lower score |
 
 ```yaml
@@ -60,7 +60,7 @@ how to verify the fix. Scoring method: [references/audit-scoring.md](references/
   with:
     url: https://staging.example.com/
     options: --hosts --links
-    fail-on: new                     # none | critical | high | new | regression
+    fail-on: worse                   # none | critical | high | new | worse | regression
     baseline-score: seo/baseline-score.json
 ```
 
@@ -83,7 +83,7 @@ user's approval for that action, and never invents facts ([SKILL.md](SKILL.md)).
 
 ## Proof, not promises
 
-- **Tests**: 58 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
+- **Tests**: 66 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
   24 (Linux) and 22 (Windows, macOS), plus a self-test of the GitHub Action.
 - **Synthetic benchmark** (`npm run benchmark`): five sites imitating Next.js, WordPress + Yoast, Laravel, static
   HTML and a Shopify-style shop with seeded defects: [results](benchmarks/results/synthetic.md).

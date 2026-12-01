@@ -23,7 +23,7 @@
 // Exit codes: 0 = no failing check, 1 = some checks fail, 2 = usage error, 3 = site unreachable or unexpected error.
 
 import { writeFileSync } from 'node:fs';
-import { runAudit } from './lib/audit.mjs';
+import { runAudit, AUDIT_OPTIONS } from './lib/audit.mjs';
 import { parseArgs, parseSiteUrl, handleErrors, UsageError } from './lib/args.mjs';
 
 const USAGE = 'Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--external] [--external-limit N] [--ai-bots] [--sample N] [--facts FILE] [--redirect-map FILE] [--limit N] [--delay MS] [--json] [--out FILE] [--save-html DIR] [--quiet]';
@@ -32,22 +32,7 @@ const args = process.argv.slice(2);
 let parsed;
 let inputs;
 try {
-  parsed = parseArgs(args, {
-    '--hosts': { type: 'flag' },
-    '--links': { type: 'flag' },
-    '--external': { type: 'flag' },
-    '--ai-bots': { type: 'flag' },
-    '--json': { type: 'flag' },
-    '--quiet': { type: 'flag' },
-    '--limit': { type: 'int', min: 1, max: 50000 },
-    '--sample': { type: 'int', min: 1, max: 100 },
-    '--external-limit': { type: 'int', min: 1, max: 10000 },
-    '--delay': { type: 'int', min: 0, max: 60000 },
-    '--facts': { type: 'file' },
-    '--redirect-map': { type: 'file' },
-    '--out': { type: 'string' },
-    '--save-html': { type: 'string' },
-  });
+  parsed = parseArgs(args, { ...AUDIT_OPTIONS, '--json': { type: 'flag' }, '--out': { type: 'string' } });
   // URLs are normalised once (https://example.com → https://example.com/) so the same page is never checked
   // twice or compared with its own canonical as if it were another URL.
   inputs = parsed.positionals.map(parseSiteUrl);

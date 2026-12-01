@@ -15,7 +15,7 @@
 // Exit code 0 = pass, 1 = gate failed, 2 = usage error. Read-only: it never requests anything.
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { compareFindings } from './lib/history.mjs';
+import { evaluateGate } from './lib/gate.mjs';
 import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
 const USAGE = 'Usage: node scripts/seo-gate.mjs --score score.json [--baseline baseline-score.json] [--min-score N] [--fail-on none|critical|high|new|regression] [--summary FILE] [--annotations]';
@@ -45,28 +45,7 @@ if (['new', 'worse', 'regression'].includes(failOn) && !baseline) usage(`--fail-
 const minScore = opt('--min-score', null);
 const fmt = (t) => (t === null || t === undefined ? 'not scored' : `${t}/100`);
 
-const reasons = [];
-// An audit without evidence cannot pass a gate: there is nothing to judge (site unreachable, nothing checked).
-if (score.total === null || score.total === undefined) reasons.push(`not scored: ${score.notScoredReason ?? 'no evidence'}`);
-if (minScore !== null && score.total !== null && score.total < minScore) reasons.push(`score ${score.total} is below --min-score ${minScore}`);
-const confirmed = score.findings.filter((f) => f.status === 'Confirmed');
-if (failOn === 'critical' && score.criticalFlags.length) reasons.push(`critical: ${score.criticalFlags.join('; ')}`);
-if (failOn === 'high') {
-  const bad = confirmed.filter((f) => f.severity === 'critical' || f.severity === 'high');
-  if (bad.length) reasons.push(`${bad.length} confirmed critical/high finding(s): ${bad.map((f) => f.id).join(', ')}`);
-}
-let cmp = null;
-if (baseline) {
-  cmp = compareFindings(baseline, score);
-  if (!cmp.comparable) reasons.push(`baseline uses rubric ${baseline.rubric}, current ${score.rubric}: re-score the baseline evidence`);
-  else {
-    if (['new', 'worse'].includes(failOn) && cmp.appeared.length) reasons.push(`${cmp.appeared.length} new finding(s): ${cmp.appeared.map((f) => f.id).join(', ')}`);
-    if (failOn === 'worse' && cmp.worse.length) reasons.push(`${cmp.worse.length} finding(s) got worse: ${cmp.worse.map((f) => `${f.id} (pages ${f.before.count ?? '?'} → ${f.count ?? '?'})`).join(', ')}`);
-    if (failOn === 'regression' && score.total !== null && baseline.total !== null && score.total < baseline.total) reasons.push(`score dropped from ${baseline.total} to ${score.total}`);
-  }
-}
-
-const pass = reasons.length === 0;
+const { pass, reasons, cmp } = evaluateGate(score, baseline, { failOn, minScore });
 
 // GitHub workflow annotations (--annotations): confirmed critical/high findings as errors, the others as
 // warnings, at most 10 of each (GitHub shows 10 per type per step). Escaping follows the workflow-command format.

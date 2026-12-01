@@ -16,7 +16,7 @@ choose. Read-only: GET and HEAD requests only. No `npm install`: the checker has
 | `url` | (required) | URL to audit. A root URL also checks the sitemap URLs (up to `limit`) |
 | `options` | `--links` | Extra `seo-check` options: `--hosts`, `--links`, `--external`, `--ai-bots`, `--redirect-map FILE`, `--facts FILE`, `--delay MS` ([reference](../references/validation.md)) |
 | `limit` | `50` | Sitemap URLs checked |
-| `fail-on` | `critical` | `none`, `critical` (a confirmed critical flag: home unreachable, important pages `noindex` or blocked, canonical to another host…), `high` (any confirmed critical or high finding), `new` (a finding the baseline did not have), `regression` (score below the baseline) |
+| `fail-on` | `critical` | `none`, `critical` (a confirmed critical flag: home unreachable, important pages `noindex` or blocked, canonical to another host…), `high` (any confirmed critical or high finding), `new` (a finding the baseline did not have), `worse` (new, or an existing finding on more pages, more severe or newly confirmed), `regression` (score below the baseline) |
 | `min-score` | empty | Also fail below this score |
 | `baseline-score` | empty | A previous `score.json`, needed by `new` and `regression` |
 | `output-dir` | `seo-report` | Where `check.json`, `score.json`, `report.md` and `gate.md` are written |

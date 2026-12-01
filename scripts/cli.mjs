@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const COMMANDS = {
+  audit: ['seo-audit.mjs', 'Complete audit in one command: evidence, score, report (--format md|json|html, --out-dir).'],
+  compare: ['seo-compare.mjs', 'Compare two audits: new, worse and resolved findings, score and URL changes.'],
   check: ['seo-check.mjs', 'Collect evidence from a live site (no install needed). Read-only GET/HEAD.'],
   render: ['seo-render.mjs', 'Rendering, screenshots, Lighthouse and CrUX (needs the optional tools and Chrome).'],
   score: ['seo-score.mjs', 'Compute the score (rubric) from evidence files.'],
@@ -32,7 +34,7 @@ if (!cmd || cmd === '--help' || cmd === 'help' || !COMMANDS[cmd]) {
   if (cmd && !['--help', 'help'].includes(cmd)) console.error(`Unknown command: ${cmd}\n`);
   console.log('Usage: seo-skill <command> [options]\n');
   for (const [name, [, text]] of Object.entries(COMMANDS)) console.log(`  ${name.padEnd(10)} ${text}`);
-  console.log('\nExample: seo-skill check https://example.com --hosts --links --out check.json');
+  console.log('\nExample: seo-skill audit https://example.com --links --format html --out-dir seo-report');
   console.log('Docs: https://github.com/youssef-rnj/seo-skill#readme');
   process.exit(cmd && !['--help', 'help'].includes(cmd) ? 2 : 0);
 }

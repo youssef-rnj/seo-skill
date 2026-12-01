@@ -3,6 +3,32 @@
 Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
 scores are not comparable with older ones without re-scoring the old evidence.
 
+## 2.4.0 — 2026-12-01 (rubric v5, scores unchanged)
+
+### Added
+- `seo-skill audit <url>`: evidence, score and report in one run; `--format md|json|html`, `--out-dir` (check.json,
+  score.json, report.md, report.html), optional gate (`--fail-on`, `--min-score`, `--baseline`); exit 3 when the
+  site is unreachable.
+- `seo-skill compare <before> <after>`: new, worse, resolved and still-open findings, score and URL changes, from
+  evidence or score files; `--format json`; `--fail-on new|worse|regression`.
+- Self-contained HTML report (no external file or script; every value from a website escaped).
+- Findings carry `fixKind` (code, content, server) and `agentFixable`; reports show "Fix by". Nothing is applied
+  automatically.
+- "Worse" findings (more pages, higher severity, probable to confirmed) in history, diff and compare reports; gate
+  mode `--fail-on worse` (also in the GitHub Action).
+- hreflang declared in sitemaps (`xhtml:link`) and HTTP `Link` headers is merged with the HTML declarations, so
+  sites using those methods get the code, return-link, target and canonical checks.
+
+### Changed
+- Architecture: `lib/audit.mjs` (`runAudit`, returns the evidence without printing or exiting) and
+  `lib/checks/page.mjs` (per-page checks, testable without a server); `seo-check.mjs` is a thin command line
+  (output and exit codes unchanged). Markdown report moved to `lib/report.mjs`; gate logic to `lib/gate.mjs`.
+- Code moved by an automated cut at fixed markers; verified by the unchanged benchmark (18/18) and demo score.
+
+### Tests
+- 66 tests: audit command (formats, files, gate, unreachable), compare (new/worse, gate), HTML escaping, worse
+  detection, page checks without a server, hreflang from sitemap and headers.
+
 ## 2.3.0 — 2026-12-01 (rubric v5)
 
 Production fixes from the 2026-12-01 audit (P0 and P1). Scores change only for sites with missing evidence,

@@ -18,7 +18,7 @@ inputs:
     required: false
     default: '50'
   fail-on:
-    description: 'none | critical | high | new | regression (new and regression need baseline-score).'
+    description: 'none | critical | high | new | worse | regression (new, worse and regression need baseline-score; worse = new findings or findings on more pages, more severe or newly confirmed).'
     required: false
     default: 'critical'
   min-score:

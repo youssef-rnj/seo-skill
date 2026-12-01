@@ -15,6 +15,22 @@ import { detectTech, clientOnly } from './tech.mjs';
 import { checkExternalLinks } from './links.mjs';
 import { pageContentChecks } from './checks/page.mjs';
 
+// Options of the audit itself (shared by seo-check and `seo-skill audit`).
+export const AUDIT_OPTIONS = {
+  '--hosts': { type: 'flag' },
+  '--links': { type: 'flag' },
+  '--external': { type: 'flag' },
+  '--ai-bots': { type: 'flag' },
+  '--quiet': { type: 'flag' },
+  '--limit': { type: 'int', min: 1, max: 50000 },
+  '--sample': { type: 'int', min: 1, max: 100 },
+  '--external-limit': { type: 'int', min: 1, max: 10000 },
+  '--delay': { type: 'int', min: 0, max: 60000 },
+  '--facts': { type: 'file' },
+  '--redirect-map': { type: 'file' },
+  '--save-html': { type: 'string' },
+};
+
 // inputs: normalised absolute URLs · opts: { has(flag), get(option, fallback) } (lib/args.mjs parseArgs result)
 // optionNames: the options as typed (recorded in the evidence) · progress: (message) => void
 export async function runAudit(inputs, opts, { optionNames = [], progress = () => {} } = {}) {
