@@ -17,6 +17,8 @@ const SIGNS = [
   ['Vite', 'build', (h) => (/<script[^>]+type="module"[^>]+src="\/assets\/index-[\w-]+\.js"/.test(h) ? '/assets/index-*.js module bundle' : null)],
   ['WordPress', 'cms', (h, hd) => (/\/wp-content\/|\/wp-includes\//.test(h) ? '/wp-content/ or /wp-includes/ paths' : /api\.w\.org/.test(hd.link || '') ? 'Link: api.w.org header' : null)],
   ['Drupal', 'cms', (h, hd) => (/Drupal/i.test(hd['x-generator'] || '') || /\/sites\/default\/files\//.test(h) ? 'x-generator or /sites/default/files/' : null)],
+  // Laravel: session or CSRF cookies, Livewire, Inertia page data, laravel-vite-plugin build folder.
+  ['Laravel', 'framework', (h, hd) => (/laravel_session=/i.test(hd['set-cookie'] || '') ? 'laravel_session cookie' : /\bwire:id=|\/livewire\/livewire(\.min)?\.js/.test(h) ? 'Livewire markup' : /\sdata-page="\{&quot;component&quot;/.test(h) ? 'Inertia data-page' : /XSRF-TOKEN=/.test(hd['set-cookie'] || '') && /\/build\/assets\//.test(h) ? 'XSRF-TOKEN cookie and /build/assets/' : null)],
   ['Joomla', 'cms', (h) => (/\/media\/jui\/|\/components\/com_/.test(h) ? 'Joomla asset paths' : null)],
   ['Shopify', 'cms', (h) => (/cdn\.shopify\.com|Shopify\.theme/.test(h) ? 'cdn.shopify.com' : null)],
   ['Wix', 'cms', (h, hd) => (/static\.wixstatic\.com/.test(h) || hd['x-wix-request-id'] ? 'wixstatic.com or x-wix-request-id' : null)],
@@ -24,6 +26,13 @@ const SIGNS = [
   ['Webflow', 'cms', (h) => (/data-wf-page=|webflow\.js/.test(h) ? 'data-wf-page attribute' : null)],
   ['Odoo', 'cms', (h) => (/\/web\/assets\/|data-oe-model=/.test(h) ? '/web/assets/ or data-oe-model' : null)],
   ['Ghost', 'cms', (h) => (/content="Ghost \d/.test(h) ? 'generator Ghost' : null)],
+  // Shops (kind "commerce"): product, category and filter pages need the e-commerce guidance.
+  ['WooCommerce', 'commerce', (h) => (/\/wp-content\/plugins\/woocommerce\/|\bwoocommerce-(page|cart|js)\b/.test(h) ? 'WooCommerce assets or classes' : null)],
+  ['Shopify store', 'commerce', (h) => (/cdn\.shopify\.com|Shopify\.theme/.test(h) ? 'Shopify storefront' : null)],
+  ['Magento / Adobe Commerce', 'commerce', (h) => (/Magento_|\/static\/version\d+\/|mage\/cookies/.test(h) ? 'Magento static paths' : null)],
+  ['PrestaShop', 'commerce', (h) => (/prestashop|\/modules\/ps_/i.test(h) ? 'PrestaShop marker' : null)],
+  ['BigCommerce', 'commerce', (h) => (/cdn\d*\.bigcommerce\.com/.test(h) ? 'bigcommerce CDN' : null)],
+  ['Shopware', 'commerce', (h) => (/shopware/i.test(h) && /\/theme\//.test(h) ? 'Shopware theme assets' : null)],
   // WordPress SEO and translation plugins: they decide titles, canonicals, sitemaps and hreflang.
   ['Yoast SEO', 'seo-plugin', (h) => (/This site is optimized with the Yoast SEO|yoast-schema-graph/.test(h) ? 'Yoast comment or schema graph' : null)],
   ['Rank Math', 'seo-plugin', (h) => (/Search Engine Optimization by Rank Math|rank-math/.test(h) ? 'Rank Math comment' : null)],
@@ -43,13 +52,15 @@ const headerObject = (headers) => {
   if (!headers) return {};
   if (typeof headers.forEach === 'function' && !(headers instanceof Map) && !Array.isArray(headers)) {
     const o = {};
-    headers.forEach((v, k) => (o[k.toLowerCase()] = v));
+    // set-cookie can appear several times: keep every value.
+    headers.forEach((v, k) => (o[k.toLowerCase()] = o[k.toLowerCase()] ? `${o[k.toLowerCase()]}, ${v}` : v));
     return o;
   }
   return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
 };
 
-// Returns { detected: [{ name, kind, evidence }], generator, server, stack: 'nextjs'|'wordpress'|'spa'|'static-or-other' }.
+// Returns { detected: [{ name, kind, evidence }], generator, server, poweredBy, stack, commerce }.
+// stack: nextjs | wordpress | laravel | other-cms | spa | static-or-other; commerce: shop platform or null.
 export function detectTech(html = '', headers = {}, generator) {
   const hd = headerObject(headers);
   const detected = [];
@@ -63,8 +74,9 @@ export function detectTech(html = '', headers = {}, generator) {
       if (re.test(g) && !detected.some((d) => d.name === name)) detected.push({ name, kind: ['Hugo', 'Jekyll'].includes(name) ? 'generator' : 'cms', evidence: `generator "${generator}"` });
   }
   const names = new Set(detected.map((d) => d.name));
-  const stack = names.has('WordPress') ? 'wordpress' : names.has('Next.js') ? 'nextjs' : detected.some((d) => d.kind === 'cms') ? 'other-cms' : clientOnly(html) ? 'spa' : 'static-or-other';
-  return { detected, generator: generator || null, server: hd.server || null, poweredBy: hd['x-powered-by'] || null, stack };
+  const stack = names.has('WordPress') ? 'wordpress' : names.has('Next.js') ? 'nextjs' : names.has('Laravel') ? 'laravel' : detected.some((d) => d.kind === 'cms') ? 'other-cms' : clientOnly(html) ? 'spa' : 'static-or-other';
+  const commerce = detected.find((d) => d.kind === 'commerce')?.name ?? null;
+  return { detected, generator: generator || null, server: hd.server || null, poweredBy: hd['x-powered-by'] || null, stack, commerce };
 }
 
 // An almost empty body with a script bundle: the page is built in the browser (client-side rendering).

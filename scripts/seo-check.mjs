@@ -22,7 +22,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { trace, chainText, sha256, setDelay, rateLimitedCount, DEFAULT_UA, BROWSER_UA, TOOL_VERSION, RUBRIC_VERSION } from './lib/http.mjs';
+import { trace, chainText, sha256, setDelay, setAuditedOrigin, rateLimitedCount, DEFAULT_UA, BROWSER_UA, TOOL_VERSION, RUBRIC_VERSION } from './lib/http.mjs';
 import { parseHtml, jsonldTypes, snippetDirectives, classifyImage, visibleText, mainText, responsiveBlocks } from './lib/html.mjs';
 import { parseRobots, robotsAllows, CRAWLERS } from './lib/robots.mjs';
 import { parseFacts, compareFacts } from './lib/facts.mjs';
@@ -265,6 +265,7 @@ async function checkPage(url, { important = false, inSitemap = false } = {}) {
 const startedAt = new Date().toISOString();
 const first = new URL(inputs[0]);
 const origin = first.origin;
+setAuditedOrigin(origin);
 let targets = inputs;
 
 const robotsTrace = await trace(`${origin}/robots.txt`);
@@ -604,8 +605,12 @@ if (factsFile) {
 const homePage = pages.find((p) => new URL(p.url).pathname === '/') ?? pages[0];
 const tech = homePage ? detectTech(homePage.body, homePage.headers, homePage.generator) : null;
 const languages = siteLanguages(targets, pages);
-const SECTION = { nextjs: 'Next.js', wordpress: 'WordPress', 'other-cms': 'Other CMS and site builders', spa: 'Client-rendered apps', 'static-or-other': 'Static sites and other stacks' };
-if (tech) add('tech', homePage.url, 'info', `${tech.detected.map((d) => `${d.name} (${d.evidence})`).join('; ') || 'no known platform marker'}${tech.server ? `; server: ${tech.server}` : ''} → guidance: references/platforms.md, section "${SECTION[tech.stack]}"${languages.multilingual ? ' and "Multilingual sites"' : ''}`, { data: { ...tech, guidance: [SECTION[tech.stack], ...(languages.multilingual ? ['Multilingual sites'] : [])] } });
+const SECTION = { nextjs: 'Next.js', wordpress: 'WordPress', laravel: 'Laravel', 'other-cms': 'Other CMS and site builders', spa: 'Client-rendered apps', 'static-or-other': 'Static sites and other stacks' };
+// A shop is recognised by its platform, or by Product structured data on the checked pages.
+const productPages = pages.filter((p) => p.jsonld.some((b) => /"@type"\s*:\s*"Product"/.test(b))).length;
+if (tech && !tech.commerce && productPages) tech.commerce = `Product structured data on ${productPages} page(s)`;
+const guidance = tech ? [SECTION[tech.stack], ...(tech.commerce ? ['E-commerce'] : []), ...(languages.multilingual ? ['Multilingual sites'] : [])] : [];
+if (tech) add('tech', homePage.url, 'info', `${tech.detected.map((d) => `${d.name} (${d.evidence})`).join('; ') || 'no known platform marker'}${tech.server ? `; server: ${tech.server}` : ''}${tech.commerce ? `; shop: ${tech.commerce}` : ''} → guidance: references/platforms.md, section(s) ${guidance.map((g) => `"${g}"`).join(', ')}`, { data: { ...tech, guidance } });
 add('languages', origin, 'info', languages.multilingual ? `multilingual: hreflang ${languages.hreflang.join(', ') || 'none'}; path prefixes ${Object.keys(languages.pathPrefixes).join(', ') || 'none'}; <html lang> ${languages.htmlLang.join(', ') || 'none'}` : `one language (<html lang> ${languages.htmlLang.join(', ') || 'missing'})`, { data: languages });
 
 const summary = {

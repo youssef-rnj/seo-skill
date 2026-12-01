@@ -180,3 +180,28 @@ test('seo-logs: crawler hits by claimed user agent, AI referrals by Referer and 
   assert.deepEqual(rep.aiReferrals, { Perplexity: 1, 'ChatGPT (utm_source)': 1 });
   assert.equal(rep.skipped, 1);
 });
+
+test('private-address guard: a public audit never requests internal addresses', async () => {
+  const { isPrivateHost, setAuditedOrigin, trace } = await import('../lib/http.mjs');
+  for (const h of ['localhost', '127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '[::1]', 'fd00::1', 'intranet', 'db.internal', '100.64.0.1']) assert.equal(isPrivateHost(h), true, h);
+  for (const h of ['example.com', '8.8.8.8', '172.32.0.1', '2001:4860::8888']) assert.equal(isPrivateHost(h), false, h);
+  setAuditedOrigin('https://example.com');
+  const t = await trace('http://169.254.169.254/latest/meta-data/');
+  assert.match(t.error, /blocked: 169\.254\.169\.254 is a private or local address/);
+  setAuditedOrigin('http://localhost:3000');
+  const local = await trace('http://127.0.0.1:9/');
+  assert.doesNotMatch(local.error ?? '', /blocked/, 'local audits may request local addresses');
+});
+
+test('technology: Laravel by cookie or Livewire, shops by platform', () => {
+  const lara = detectTech('<html><body><div wire:id="abc">x</div></body></html>', new Headers([['set-cookie', 'XSRF-TOKEN=a; path=/'], ['set-cookie', 'laravel_session=b; path=/; httponly']]));
+  assert.equal(lara.stack, 'laravel');
+  assert.match(lara.detected.find((d) => d.name === 'Laravel').evidence, /laravel_session/);
+  const woo = detectTech('<link href="/wp-content/plugins/woocommerce/assets/css/woocommerce.css"><body class="woocommerce-page">');
+  assert.equal(woo.stack, 'wordpress');
+  assert.equal(woo.commerce, 'WooCommerce');
+  const shop = detectTech('<script src="https://cdn.shopify.com/s/files/x.js"></script>');
+  assert.equal(shop.stack, 'other-cms');
+  assert.equal(shop.commerce, 'Shopify store');
+  assert.equal(detectTech('<html><body><main>plain page</main></body></html>').commerce, null);
+});

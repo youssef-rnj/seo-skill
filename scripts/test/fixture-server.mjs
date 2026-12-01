@@ -12,7 +12,26 @@ const ORG = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Profess
 const FR = `<p>Nous accompagnons les entreprises dans leurs démarches juridiques et administratives en Belgique. Notre équipe vous aide pour la création de votre société, les statuts, les permis et la conformité. Nous travaillons avec des entrepreneurs, des indépendants et des petites entreprises qui veulent avancer sans perdre de temps. Vous recevez une réponse claire, un plan précis et un suivi personnel pour chaque dossier que vous nous confiez.</p>`;
 const BAND = 'Créer mon entreprise Former mon équipe Gagner en visibilité avec nos outils pratiques pour les entrepreneurs';
 
-export function startFixture() {
+// A second server on another port plays "another website": external links and a rate-limited host.
+// (Not "localhost": Node 18 resolves it to ::1 while the servers listen on 127.0.0.1.)
+function startExternal() {
+  const server = createServer((req, res) => {
+    if (req.url === '/ext-ok') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end('<!doctype html><title>External</title><h1>External</h1>');
+    }
+    if (req.url === '/busy') {
+      res.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '0' });
+      return res.end('slow down');
+    }
+    res.writeHead(404, { 'content-type': 'text/html' });
+    res.end('not found');
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` })));
+}
+
+export async function startFixture() {
+  const ext = await startExternal();
   const server = createServer((req, res) => {
     const base = `http://${req.headers.host}`;
     const ua = req.headers['user-agent'] || '';
@@ -41,7 +60,7 @@ export function startFixture() {
       }
       case '/':
         return html(200, `<main><h1>Accueil</h1><img src="/hero.jpg" loading="lazy" alt="hero"><img src="/x.jpg" alt="x"><img src="/f.jpg" data-nimg="fill" alt="">
-<a href="relative/broken">cassé</a><a href="/blog?page=2">page 2</a><a href="${base.replace('127.0.0.1', 'localhost')}/ext-ok">ext</a><a href="${base.replace('127.0.0.1', 'localhost')}/ext-gone">ext gone</a>
+<a href="relative/broken">cassé</a><a href="/blog?page=2">page 2</a><a href="${ext.base}/ext-ok">ext</a><a href="${ext.base}/ext-gone">ext gone</a>
 <div class="flex lg:hidden">${BAND}</div><div class="hidden lg:flex">${BAND}</div>
 <script type="application/ld+json">${ORG}</script></main>`, 'Home', '/');
       case '/a':
@@ -86,5 +105,6 @@ export function startFixture() {
         return html(200, '<main><h1>Introuvable</h1></main>', 'Not found');
     }
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` })));
+  server.on('close', () => ext.server.close());
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, base: `http://127.0.0.1:${server.address().port}`, extBase: ext.base })));
 }

@@ -1,6 +1,6 @@
 // External link checks. Read-only: HEAD first, GET when the server refuses HEAD. Hosts are queried one
 // request at a time (politeness), up to `concurrency` hosts in parallel.
-import { BROWSER_UA } from './http.mjs';
+import { BROWSER_UA, assertAllowed } from './http.mjs';
 
 // Classifies one answer. Only answers that prove the target is gone count as broken; anything that can
 // come from bot protection or rate limits is "unverified", never "broken".
@@ -15,17 +15,26 @@ export function classifyLink(status, error) {
 }
 
 async function probe(url, timeoutMs) {
-  const opts = (method) => ({ method, redirect: 'follow', headers: { 'user-agent': BROWSER_UA, accept: 'text/html,*/*' }, signal: AbortSignal.timeout(timeoutMs) });
-  try {
-    let res = await fetch(url, opts('HEAD'));
-    if ([403, 405, 501].includes(res.status) || res.status >= 500) {
+  const opts = (method) => ({ method, redirect: 'manual', headers: { 'user-agent': BROWSER_UA, accept: 'text/html,*/*' }, signal: AbortSignal.timeout(timeoutMs) });
+  // Redirects are followed by hand (max 5) so every hop passes the private-address guard.
+  const follow = async (method) => {
+    let current = url;
+    for (let i = 0; i <= 5; i++) {
+      assertAllowed(current);
+      const res = await fetch(current, opts(method));
       res.body?.cancel?.();
-      res = await fetch(url, opts('GET'));
+      const loc = res.headers.get('location');
+      if (res.status >= 300 && res.status < 400 && loc) current = new URL(loc, current).href;
+      else return { status: res.status, finalUrl: current };
     }
-    res.body?.cancel?.();
-    return { status: res.status, finalUrl: res.url };
+    return { status: 0, error: 'too many redirects' };
+  };
+  try {
+    let r = await follow('HEAD');
+    if ([403, 405, 501].includes(r.status) || r.status >= 500) r = await follow('GET');
+    return r;
   } catch (e) {
-    return { error: e.cause?.code || e.name || String(e.message) };
+    return { error: e.code === 'PRIVATE_ADDRESS' ? 'skipped: private or local address' : e.cause?.code || e.name || String(e.message) };
   }
 }
 
