@@ -30,3 +30,8 @@ To **use** the skill on a website, read [SKILL.md](SKILL.md) instead.
 6. Scripts are read-only towards websites (GET/HEAD). Never add a script that writes to a site, a CMS or an
    external account. Never print or save API keys (use `lib/redact.mjs` for provider errors).
 7. Keep the default output of `seo-check` stable (`PASS`/`FAIL`/`FAIL?`/`INFO` lines): users parse it.
+8. Parse every value that comes from a page, a header or a file defensively (`abs()` in `lib/html.mjs`, try/catch
+   around `new URL`): one malformed tag must never stop an audit. Results that could not be verified carry
+   `data.notVerified` and are not evidence for the score.
+9. Command lines go through `lib/args.mjs` (typed options, exit 2 on usage errors, exit 3 on unexpected errors).
+   After network work, set `process.exitCode` instead of calling `process.exit()` (Windows libuv assertion).

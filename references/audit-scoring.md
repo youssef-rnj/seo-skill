@@ -1,4 +1,4 @@
-# Audit, evidence and scoring (rubric v4)
+# Audit, evidence and scoring (rubric v5)
 
 Read-only. Collect evidence with the scripts, read the code if available, then compute the score with
 `seo-score.mjs`. Write the result to `seo/audit.md` using `templates/audit-report.md`. `<skill>` is this
@@ -112,14 +112,14 @@ URLs given on the command line.
 
 | Check | Category | Severity | Basis | Critical flag |
 |---|---|---|---|---|
-| `status` | Technical | high (important pages), medium (others) | indexing | home page not reachable |
+| `status` | Technical | high (important pages), medium (others); 429 after retries = not verified | indexing | home page not reachable (DNS, connection, 5xx…) |
 | `redirect-chain` | Technical | medium | indexing | |
 | `redirect-temporary` | Technical | low (302/303/307 on listed URLs or host variants; information for `/` → language page) | indexing | |
 | `redirect-map` | Technical | high | indexing | |
 | `sitemap-url` | Technical | low (redirects, `noindex` or canonical elsewhere) | indexing | |
 | `sitemap` | Technical | medium | indexing | |
 | `sitemap-host` | Technical | medium | indexing | |
-| `robots.txt` | Technical | high | indexing | |
+| `robots.txt` | Technical | high for 5xx or unreachable (Google then treats it as "disallow all"); 4xx except 429 is information (Google: no robots.txt, crawling allowed) | indexing | |
 | `robots-resources` | Technical | high | indexing | |
 | `soft-404` | Technical | high | indexing | |
 | `indexable` | Technical | high | indexing | noindex on important pages |
@@ -199,7 +199,11 @@ unverifiable external links, multiple `<h1>` and skipped heading levels (accessi
    `Confirmed` × 1, `Probable` × 0.5, every other status × 0. Floor at 0.
 3. A category with no evidence (e.g. Performance without `seo-render.mjs`, Content without a review) is
    **not scored**; its weight is spread over the scored categories in proportion. Missing data never
-   deducts points. The report states it.
+   deducts points. The report states it. Results that could not be verified (`data.notVerified`: rate limited,
+   robots.txt unavailable) are not evidence either.
+3b. **No score without evidence** (v5): when no page was checked, no category has evidence, or the site could
+   not be reached, the total is `null` and the report says "not scored" with the reason. It is never shown as
+   0 or 100. The critical flags are still listed, and `seo-gate` fails on a missing score.
 4. Total = Σ (category score × effective weight / 100), rounded.
 5. **Critical flags**: any `Confirmed` finding with a critical flag (table above, or a judged finding such as
    a manual action or security issue in Search Console) caps the total at **49**. A `Probable` one is
@@ -207,7 +211,7 @@ unverifiable external links, multiple `<h1>` and skipped heading levels (accessi
 6. **Data coverage** is printed with the score: pages checked, weight points with evidence, categories not
    scored, and option groups that did not run (`--hosts`, `--links`, `--external`, `--ai-bots`, `--facts`,
    render pass, lab, CrUX). A score from partial evidence is labelled as such.
-7. Write the score as `NN/100 (rubric v4)`. Scores from other rubric versions are not comparable:
+7. Write the score as `NN/100 (rubric v5)` (or "not scored" with its reason). Scores from other rubric versions are not comparable:
    re-score the old evidence with the current `seo-score.mjs` (missing newer checks simply did not run) or
    say they are not comparable.
 

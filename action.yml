@@ -38,7 +38,8 @@ inputs:
     required: false
     default: 'true'
   artifact-name:
-    description: 'Artifact name. Default: seo-report-<job id>-<output-dir>. Set it in matrix jobs (for example seo-report-${{ matrix.site }}): artifact names must be unique in a workflow run.'
+    # No expression syntax in descriptions: GitHub evaluates it there too, and action.yml then fails to load.
+    description: 'Artifact name. Default: seo-report-<job id>-<output-dir>. Set it in matrix jobs (for example from the matrix value): artifact names must be unique in a workflow run.'
     required: false
     default: ''
   annotations:

@@ -74,3 +74,9 @@ test('README install commands use the canonical repository', () => {
   assert.ok(clones.length >= 2);
   for (const c of clones) assert.equal(c, 'https://github.com/youssef-rnj/seo-skill');
 });
+
+test('action.yml: no expression syntax in descriptions (GitHub evaluates it and the action fails to load)', () => {
+  const lines = read('action.yml').split('\n');
+  const bad = lines.filter((l) => /^\s*description:/.test(l) && /\$\{\{/.test(l));
+  assert.deepEqual(bad, []);
+});

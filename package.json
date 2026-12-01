@@ -1,6 +1,6 @@
 {
   "name": "seo-skill",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Evidence-based SEO and AI-search (GEO) audit skill for coding agents: zero-dependency checker, reproducible score, before/after reports, CI gate.",
   "license": "MIT",
   "type": "module",

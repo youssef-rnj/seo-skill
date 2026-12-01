@@ -1,6 +1,6 @@
 # Synthetic benchmark
 
-Tool: seo-check 2.2.0 · rubric v4 · 5 sites served locally · seo-check with `--links`
+Tool: seo-check 2.3.0 · rubric v5 · 5 sites served locally · seo-check with `--links`
 
 | Site | Architecture | Pages | Seeded defects found | Missed | Unexpected failures | Platform detected |
 |---|---|---|---|---|---|---|

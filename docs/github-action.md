@@ -21,8 +21,14 @@ choose. Read-only: GET and HEAD requests only. No `npm install`: the checker has
 | `baseline-score` | empty | A previous `score.json`, needed by `new` and `regression` |
 | `output-dir` | `seo-report` | Where `check.json`, `score.json`, `report.md` and `gate.md` are written |
 | `upload-artifact` | `true` | Upload `output-dir` as a workflow artifact |
+| `artifact-name` | `seo-report-<job>-<output-dir>` | Artifact name. Names must be unique in a run: set it in matrix jobs, e.g. `seo-report-${{ matrix.site }}` |
+| `annotations` | `true` | Findings as annotations: confirmed critical/high as errors, others as warnings (10 of each) |
 
-Outputs: `score`, `passed` (`true`/`false`), `report` (path of the Markdown report).
+Outputs: `score` (empty when not scored), `passed` (`true`/`false`), `report` (Markdown report), `score-json`
+(findings, categories, coverage), `evidence-json` (all results, response hashes).
+
+Requirements: GitHub-hosted runners work as they are. Self-hosted runners need Actions Runner 2.327.1 or newer
+(the pinned upload-artifact v7 runs on Node 24).
 
 ## Examples
 
@@ -85,6 +91,12 @@ Migration redirect map (one `old-url new-url` pair per line):
 The job summary lists the score, the data coverage, why the gate failed, and the findings table (ID, status,
 severity, basis, pages). The artifact holds the evidence (`check.json`, with the SHA-256 of every response),
 `score.json`, the full `report.md` (impact, fix and verification per finding) and `gate.md`.
+
+## When the site cannot be reached
+
+DNS errors, refused connections, TLS errors and timeouts stop the audit early: the job summary says
+"not scored: site not reachable", an error annotation names the URL, and the gate fails (whatever `fail-on` is),
+because there is nothing to judge. Usage errors (an unknown option in `options`) stop the job with exit code 2.
 
 ## Limits and safety
 

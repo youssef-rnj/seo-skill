@@ -4,6 +4,9 @@
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| `seo-check: … could not be reached (…ENOTFOUND / ECONNREFUSED / timeout)`, exit code 3 | DNS, firewall, VPN, site down, wrong URL | Open the URL in a browser from the same machine; check DNS and VPN. The evidence file is still written (`unreachable: true`) and the score says "not scored" |
+| `seo-check: unknown option --x` or `--limit must be at least 1`, exit code 2 | Typo or invalid value | Run the script without arguments to see the options; values are checked before any request |
+| `unexpected error … This is a bug`, exit code 3 | A bug in seo-skill | Open an issue with the command and the first lines of the message (keys are removed from it) |
 | `Cannot find module …/scripts/seo-check.mjs` | Run from the website's folder with a path relative to it | Use the skill folder path: `node <skill>/scripts/seo-check.mjs …` (`SKILL.md` explains `<skill>`) |
 | `fetch is not defined` or syntax errors | Node.js older than 18 | Install Node.js 18 or newer (`node --version`) |
 | `Missing optional tool "playwright"` (or `lighthouse`, `@anthropic-ai/sdk`) | Optional dependencies not installed | `npm install` once in the skill folder. `seo-check`, `seo-score`, `seo-diff`, `seo-history` and `seo-logs` need nothing |

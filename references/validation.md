@@ -70,6 +70,11 @@ of every response (`--save-html DIR` keeps the HTML itself). Keep them with the 
 `FAIL?` in the text output = medium confidence (probable): confirm before reporting it as confirmed.
 `not verified: 429` = the site rate-limited the run: rerun with `--delay 2000`; never report it as broken.
 
+**Exit codes** (every script): `0` done and nothing failed · `1` some checks (or the gate) failed · `2` usage error
+(unknown option, invalid value, missing file, URL without `https://`) · `3` could not complete: the site was not
+reachable (DNS, connection refused, TLS, timeout; the evidence is still written, marked `unreachable`) or an
+unexpected error (reported as a bug). `seo-check` prints progress on stderr; `--quiet` silences it.
+
 ## Rendering, optional (`scripts/seo-render.mjs`, `npm install` once, Google Chrome installed)
 
 | Check id(s) | What passes |
