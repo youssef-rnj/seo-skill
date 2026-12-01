@@ -1,0 +1,32 @@
+name: Bug report
+description: A script crashes, hangs or prints something wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command (remove client names and keys).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What happened
+      description: Error message or wrong output.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The "tool" and "rubric" lines of the evidence file, and `node --version`.
+      placeholder: seo-check 2.2.0, rubric v4, Node 22.12
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Linux, macOS, Windows, Other]

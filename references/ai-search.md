@@ -91,8 +91,9 @@ remove obstacles (access, indexing, attribution) and make facts consistent.
 - [ ] **Crawler visits, measured from logs**: `seo-logs.mjs access.log` counts requests per crawler (claimed
       user agent) and their status codes. Many 403/429 for a search crawler = it is being refused.
 - [ ] **AI referral traffic, where measurable**:
-  - [Official] ChatGPT search adds `utm_source=chatgpt.com` to links it shows
-    (help.openai.com, "Publishers and Developers FAQ"); `seo-logs.mjs` and analytics can count it.
+  - [Practice] ChatGPT has added `utm_source=chatgpt.com` to the links it shows (an OpenAI publishers FAQ
+    said so), but no current official OpenAI page documents it and the tag has been reported missing at
+    times (checked 2026-12-01): count it when present (`seo-logs.mjs`, analytics), never rely on it alone.
   - [Practice] Other assistants are visible only through the Referer (perplexity.ai, copilot.microsoft.com,
     gemini.google.com, claude.ai…). In GA4: Reports → Acquisition → Traffic acquisition, filter "Session
     source" matching those hosts (a regular expression on the source dimension), or the server logs.

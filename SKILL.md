@@ -8,6 +8,8 @@ description: >-
   the SEO score, prepare a site for ChatGPT/Gemini/AI Overviews, check a multilingual site, migrate an old
   site without losing SEO, compare audits over time, set up Search Console/Bing/Google Business Profile,
   or plan SEO content.
+license: MIT
+compatibility: Node.js 18+ for the scripts (no dependencies for the audit); optional Google Chrome and npm install for rendering and Lighthouse; network access to the audited site.
 ---
 
 # seo-skill
@@ -16,9 +18,10 @@ A step-by-step method to audit a website and bring it to a high SEO and AI-searc
 growing with content and local signals. Works for any stack; checks adapt to the detected platform
 (`references/platforms.md`); code templates cover Next.js and static/Vite sites.
 
-**Paths.** `<skill>` below means this skill's folder (the base directory shown when the skill loads,
-usually `~/.claude/skills/seo-skill`). Run scripts as `node <skill>/scripts/seo-check.mjs …` from the
-website's project folder, so output files land in its `seo/` folder.
+**Paths.** `<skill>` below means the folder that contains this SKILL.md (for example
+`~/.claude/skills/seo-skill` or `~/.agents/skills/seo-skill`). Run scripts as
+`node <skill>/scripts/seo-check.mjs …` from the website's project folder, so output files land in its `seo/`
+folder. In CI, the same checks run through the GitHub Action (`docs/github-action.md`).
 
 ## Rules
 

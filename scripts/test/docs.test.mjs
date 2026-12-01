@@ -59,7 +59,10 @@ test('SKILL.md frontmatter: name, description within limits, scripts referenced 
   const fm = skill.match(/^---\n([\s\S]*?)\n---/)?.[1];
   assert.ok(fm, 'frontmatter present');
   assert.match(fm, /^name: seo-skill$/m);
-  const description = fm.split(/^description:\s*>-?\s*$/m)[1].replace(/\s+/g, ' ').trim();
+  const description = fm.split(/^description:\s*>-?\s*$/m)[1].split(/^[a-z-]+:/m)[0].replace(/\s+/g, ' ').trim();
+  assert.match(fm, /^license: MIT$/m);
+  const compat = fm.match(/^compatibility: (.+)$/m)?.[1] ?? '';
+  assert.ok(compat.length > 0 && compat.length <= 500, 'compatibility field (Agent Skills spec: at most 500 characters)');
   assert.ok(description.length > 100 && description.length <= 1024, `description length ${description.length}`);
   for (const m of skill.matchAll(/`(seo-[a-z]+\.mjs)`/g)) assert.ok(existsSync(join(root, 'scripts', m[1])), m[1]);
   assert.ok(skill.split('\n').length < 500, 'SKILL.md stays short (progressive disclosure)');

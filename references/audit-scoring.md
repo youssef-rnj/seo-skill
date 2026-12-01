@@ -180,7 +180,7 @@ unverifiable external links, multiple `<h1>` and skipped heading levels (accessi
 | `canonical` (conflict) | More than one distinct canonical URL in `<link rel=canonical>` tags and the `Link` header |
 | `canonical-target` | The URL named as canonical (when not the page itself) answers non-200, redirects, has `noindex`, or names yet another canonical. Up to 30 targets |
 | `robots-resources` | A same-site `<script src>` or stylesheet is disallowed for Googlebot in robots.txt |
-| `raw-text` | Fewer than 30 words of text in the server HTML body and at least one external script: built in the browser. Confirm with `seo-render.mjs` |
+| `raw-text` | Fewer than 30 words of text in the server HTML body, an external script, and an empty app mount point (`<div id="root"></div>`, `#app`, `#__next`, `<app-root>`) or an "enable JavaScript" `<noscript>` message: built in the browser. A short page alone does not trigger it. Confirm with `seo-render.mjs` |
 | `pagination` | Up to 5 URLs with `?page=N`, `?paged=N`, `?pg=N` or `/page/N/` (N ≥ 2): fails when the canonical is the first page. `?p=` is ignored (WordPress post IDs) |
 | `duplicate-content` | Main text (`<main>`, else body without header/nav/footer/aside) of two indexable, self-canonical pages ≥ 90 % similar on 5-word shingles, both ≥ 50 words. Language versions with the same text are named as such |
 | `duplicate-responsive` | A block shown only on small screens (`lg:hidden`, `d-md-none`…) and one shown only on large screens (`hidden lg:block`, `d-none d-lg-flex`…) with ≥ 80 % of the same words (≥ 8 words). Information: hidden duplicates are not a penalty; they add page weight and can duplicate headings |

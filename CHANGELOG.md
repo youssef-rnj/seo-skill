@@ -3,6 +3,42 @@
 Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
 scores are not comparable with older ones without re-scoring the old evidence.
 
+## 2.2.0 — 2026-12-01 (rubric v4, scores unchanged)
+
+### Added
+- **GitHub Action** (`action.yml`): runs the checker on a URL, scores it, and fails on critical or high findings,
+  new findings against a baseline, a score regression or a minimum score; job summary and artifact. No install.
+- `seo-gate.mjs`: the same pass/fail logic for any CI.
+- **CLI** (`seo-skill`, also through `npx -y github:youssef-rnj/seo-skill`): `check`, `render`, `score`, `diff`,
+  `history`, `gate`, `logs`, `citations`, `demo`, `install`.
+- `seo-skill demo`: audits a local site with known defects, no network.
+- `seo-skill install`: copies the skill to `~/.claude/skills` and `~/.agents/skills` (Codex, Copilot, Cursor,
+  Gemini CLI, OpenCode, Windsurf/Devin, Amp) or the project folders.
+- Platform detection for **Laravel** and **shops** (WooCommerce, Shopify, Magento, PrestaShop, BigCommerce,
+  Shopware, or Product markup); `references/platforms.md` sections for Laravel and e-commerce.
+- **Benchmarks**: synthetic sites for Next.js, WordPress + Yoast, Laravel, static HTML and a Shopify-style shop
+  with seeded defects (`npm run benchmark`, in CI), and dated live snapshots of public sites.
+- **Private-address guard**: when the audited site is public, requests to loopback, private, link-local and
+  internal hosts are refused (links, canonicals, hreflang, redirects).
+- CI on Node 18/20/22/24 (Linux) and 22 (Windows, macOS), Action self-test, Dependabot.
+- Open-source files: CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, ROADMAP, AGENTS.md, issue and PR templates,
+  `docs/install.md`, `docs/github-action.md`, `docs/comparison.md`.
+- SKILL.md frontmatter: `license`, `compatibility`; agent-neutral paths.
+
+### Fixed
+- `npm test` found no test file on Node 18 and 20 (the glob needs Node 21+): now runs everywhere.
+- `raw-text` flagged short pages that load a script; it now needs an empty app mount or an "enable
+  JavaScript" message.
+- WordPress plugin markers (WPML, Polylang, SEO plugins, WooCommerce) were reported on non-WordPress sites
+  (a Shopify script named `wpmLoader` matched WPML).
+- The citation test failed when the optional Anthropic SDK was not installed.
+- URLs are normalised on input: a sitemap listing `https://example.com` (no trailing slash) made the home page
+  count twice and produced canonical, sitemap and duplicate title/description false positives (found on a
+  live Laravel site).
+- A robots.txt `Sitemap:` line that is not an absolute URL (for example an unrendered `{{ site.url }}` template)
+  is reported as such, and the usual sitemap locations are tried instead (previously "TypeError").
+- `references/ai-search.md` called `utm_source=chatgpt.com` official: no current OpenAI page documents it.
+
 ## 2.1.0 — 2026-11-30 (rubric v4)
 
 ### Added

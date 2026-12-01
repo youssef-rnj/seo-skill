@@ -180,3 +180,68 @@ test('seo-logs: crawler hits by claimed user agent, AI referrals by Referer and 
   assert.deepEqual(rep.aiReferrals, { Perplexity: 1, 'ChatGPT (utm_source)': 1 });
   assert.equal(rep.skipped, 1);
 });
+
+test('private-address guard: a public audit never requests internal addresses', async () => {
+  const { isPrivateHost, setAuditedOrigin, trace } = await import('../lib/http.mjs');
+  for (const h of ['localhost', '127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '[::1]', 'fd00::1', 'intranet', 'db.internal', '100.64.0.1']) assert.equal(isPrivateHost(h), true, h);
+  for (const h of ['example.com', '8.8.8.8', '172.32.0.1', '2001:4860::8888']) assert.equal(isPrivateHost(h), false, h);
+  setAuditedOrigin('https://example.com');
+  const t = await trace('http://169.254.169.254/latest/meta-data/');
+  assert.match(t.error, /blocked: 169\.254\.169\.254 is a private or local address/);
+  setAuditedOrigin('http://localhost:3000');
+  const local = await trace('http://127.0.0.1:9/');
+  assert.doesNotMatch(local.error ?? '', /blocked/, 'local audits may request local addresses');
+});
+
+test('technology: Laravel by cookie or Livewire, shops by platform', () => {
+  const lara = detectTech('<html><body><div wire:id="abc">x</div></body></html>', new Headers([['set-cookie', 'XSRF-TOKEN=a; path=/'], ['set-cookie', 'laravel_session=b; path=/; httponly']]));
+  assert.equal(lara.stack, 'laravel');
+  assert.match(lara.detected.find((d) => d.name === 'Laravel').evidence, /laravel_session/);
+  const woo = detectTech('<link href="/wp-content/plugins/woocommerce/assets/css/woocommerce.css"><body class="woocommerce-page">');
+  assert.equal(woo.stack, 'wordpress');
+  assert.equal(woo.commerce, 'WooCommerce');
+  const shop = detectTech('<script src="https://cdn.shopify.com/s/files/x.js"></script>');
+  assert.equal(shop.stack, 'other-cms');
+  assert.equal(shop.commerce, 'Shopify store');
+  assert.equal(detectTech('<html><body><main>plain page</main></body></html>').commerce, null);
+});
+
+test('raw-text heuristic: an app shell triggers it, a short page with a script does not', () => {
+  assert.equal(clientOnly('<html><body><noscript>You need to enable JavaScript to run this app.</noscript><div id="root"></div><script src="/static/js/main.js"></script></body></html>'), true);
+  assert.equal(clientOnly('<html><body><h1>Merci</h1><p>Votre message est envoyé.</p><script src="/a.js"></script></body></html>'), false);
+});
+
+test('seo-gate: critical flags, new findings against a baseline, minimum score', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seo-gate-'));
+  const w = (n, o) => { const f = join(dir, n); writeFileSync(f, JSON.stringify(o)); return f; };
+  const base = w('base.json', { rubric: 'v4', total: 90, criticalFlags: [], findings: [{ id: 'PAGE-title', severity: 'high', status: 'Confirmed', count: 1, title: 't' }] });
+  const now = w('now.json', { rubric: 'v4', total: 85, criticalFlags: [], findings: [{ id: 'PAGE-title', severity: 'high', status: 'Confirmed', count: 1, title: 't' }, { id: 'TECH-soft-404', severity: 'high', status: 'Confirmed', count: 1, title: 's' }] });
+  const gate = (args) => { try { return { code: 0, out: execFileSync(process.execPath, [join(here, '..', 'seo-gate.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } }) }; } catch (e) { return { code: e.status, out: e.stdout }; } };
+  assert.equal(gate(['--score', now]).code, 0, 'no critical flag: passes by default');
+  const n = gate(['--score', now, '--baseline', base, '--fail-on', 'new']);
+  assert.equal(n.code, 1);
+  assert.match(n.out, /1 new finding\(s\): TECH-soft-404/);
+  assert.equal(gate(['--score', now, '--baseline', base, '--fail-on', 'regression']).code, 1);
+  assert.equal(gate(['--score', now, '--min-score', '80', '--fail-on', 'none']).code, 0);
+  assert.equal(gate(['--score', now, '--fail-on', 'new']).code, 2, 'usage error without baseline');
+});
+
+test('install: copies the skill into the Claude and shared agent folders, never overwrites without --force', () => {
+  const home = mkdtempSync(join(tmpdir(), 'seo-home-'));
+  const cli = join(here, '..', 'cli.mjs');
+  const env = { ...process.env, SEO_SKILL_HOME: home };
+  const out = execFileSync(process.execPath, [cli, 'install'], { encoding: 'utf8', env });
+  assert.match(out, /\.claude[\\/]skills[\\/]seo-skill: installed/);
+  assert.match(out, /\.agents[\\/]skills[\\/]seo-skill: installed/);
+  for (const d of ['.claude', '.agents']) {
+    assert.ok(readFileSync(join(home, d, 'skills', 'seo-skill', 'SKILL.md'), 'utf8').startsWith('---'));
+    assert.ok(readdirSync(join(home, d, 'skills', 'seo-skill', 'scripts')).includes('seo-check.mjs'));
+    assert.ok(!readdirSync(join(home, d, 'skills', 'seo-skill')).includes('node_modules'));
+  }
+  assert.match(execFileSync(process.execPath, [cli, 'install', '--agent', 'claude'], { encoding: 'utf8', env }), /already exists, left unchanged/);
+});
+
+test('technology: WordPress plugin markers need WordPress (a Shopify "wpmLoader" is not WPML)', () => {
+  const t = detectTech('<script src="https://cdn.shopify.com/s/x.js"></script><script>wpmLoader({shopId: 1})</script>');
+  assert.ok(!t.detected.some((d) => d.name === 'WPML'));
+});

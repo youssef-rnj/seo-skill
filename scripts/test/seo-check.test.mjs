@@ -135,7 +135,7 @@ test('redirect map: one 301 passes; 302 and chains fail', async () => {
 });
 
 test('429 after retries is reported as not verified, never as a broken page', async () => {
-  const out = await run([`${fixture.base.replace('127.0.0.1', 'localhost')}/busy`]);
+  const out = await run([`${fixture.extBase}/busy`]);
   const status = out.json.results.find((r) => r.check === 'status');
   assert.equal(status.result, 'info');
   assert.match(status.detail, /not verified: 429/);

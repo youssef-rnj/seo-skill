@@ -1,0 +1,86 @@
+[
+  {
+    "architecture": "Next.js (App Router)",
+    "url": "https://nextjs.org/",
+    "expect": {
+      "stack": "nextjs"
+    },
+    "why": "Next.js's own site",
+    "review": "Failing lines read on 2026-12-01: SoftwareApplication without offers and rating, TechArticle without datePublished and duplicate docs titles match the pages; description and Open Graph findings not opened"
+  },
+  {
+    "architecture": "Next.js (App Router), small business",
+    "url": "https://rnj-advisory.be/",
+    "expect": {
+      "stack": "nextjs"
+    },
+    "why": "maintainer's client site, audited with permission",
+    "review": "Reviewed during the 2.1 work: two JSON-LD false positives found and fixed then"
+  },
+  {
+    "architecture": "WordPress",
+    "url": "https://ma.tt/",
+    "expect": {
+      "stack": "wordpress"
+    },
+    "why": "long-running WordPress blog",
+    "review": "Reviewed during the 2.1 work: http→https 302, no canonical and no description on the home page confirmed with curl"
+  },
+  {
+    "architecture": "WordPress + WooCommerce + Yoast",
+    "url": "https://woocommerce.com/",
+    "expect": {
+      "stack": "wordpress",
+      "commerce": "WooCommerce"
+    },
+    "why": "WooCommerce's own site",
+    "review": "Not reviewed: counts only"
+  },
+  {
+    "architecture": "Laravel",
+    "url": "https://laravel.com/",
+    "expect": {
+      "stack": "laravel"
+    },
+    "why": "Laravel's own site",
+    "review": "Review found 4 false positives (sitemap lists the home URL without a trailing slash); fixed in 2.2.0 before this run"
+  },
+  {
+    "architecture": "Static HTML",
+    "url": "https://danluu.com/",
+    "expect": {
+      "stack": "static-or-other"
+    },
+    "why": "hand-written static pages",
+    "review": "robots.txt serves an unrendered \"{{ site.url }}\" Sitemap line; no title, lang or h1 on the home page (checked with curl)"
+  },
+  {
+    "architecture": "Static (Vite prerender)",
+    "url": "https://delfaservices.be/",
+    "expect": {
+      "stack": "static-or-other"
+    },
+    "why": "maintainer's client site, audited with permission",
+    "review": "Reviewed during the 2.1 work"
+  },
+  {
+    "architecture": "E-commerce (Shopify)",
+    "url": "https://www.allbirds.com/",
+    "expect": {
+      "stack": "other-cms",
+      "commerce": "Shopify store"
+    },
+    "why": "large Shopify storefront",
+    "review": "Not reviewed: counts only"
+  },
+  {
+    "architecture": "E-commerce (Next.js + Shopify)",
+    "url": "https://www.gymshark.com/",
+    "expect": {
+      "stack": "nextjs",
+      "commerce": "Shopify store"
+    },
+    "why": "headless shop",
+    "review": "Not reviewed: counts only"
+  }
+]
