@@ -15,6 +15,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { CRAWLERS } from './lib/robots.mjs';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('seo-logs', 'Usage: node scripts/seo-logs.mjs access.log …'); // unexpected errors: message and exit code 3
 
 const args = process.argv.slice(2);
 const opt = (f) => {

@@ -17,6 +17,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256, TOOL_VERSION } from './lib/http.mjs';
 import { redact } from './lib/redact.mjs';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('seo-citations', 'Usage: node scripts/seo-citations.mjs --domain … --prompts …'); // unexpected errors: message and exit code 3
 
 const args = process.argv.slice(2);
 const opt = (f, fallback) => {

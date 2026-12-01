@@ -11,16 +11,19 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from './lib/http.mjs';
 import { compareFindings, compareUrls, findingsMarkdown, urlsMarkdown, fmtScore, scoreDelta } from './lib/history.mjs';
+import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
-const args = process.argv.slice(2);
-const opt = (f) => {
-  const i = args.indexOf(f);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-if (!opt('--before') || !opt('--after')) {
-  console.error('Usage: node scripts/seo-diff.mjs --before check1.json --after check2.json [--before-score s1.json --after-score s2.json] [--before-render r1.json --after-render r2.json] [--before-citations c1.json --after-citations c2.json] [--out report.md]');
-  process.exit(2);
+const USAGE = 'Usage: node scripts/seo-diff.mjs --before check1.json --after check2.json [--before-score s1.json --after-score s2.json] [--before-render r1.json --after-render r2.json] [--before-citations c1.json --after-citations c2.json] [--out report.md]';
+const onError = handleErrors('seo-diff', USAGE);
+let parsed;
+try {
+  const file = { type: 'file' };
+  parsed = parseArgs(process.argv.slice(2), { '--before': file, '--after': file, '--before-score': file, '--after-score': file, '--before-render': file, '--after-render': file, '--before-citations': file, '--after-citations': file, '--out': { type: 'string' } });
+  if (!parsed.has('--before') || !parsed.has('--after')) throw new UsageError('--before and --after are required');
+} catch (e) {
+  onError(e);
 }
+const opt = (f) => parsed.get(f);
 const files = [];
 const load = (flag) => {
   const f = opt(flag);

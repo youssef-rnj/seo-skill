@@ -17,6 +17,9 @@ import { join } from 'node:path';
 import { trace, sha256, TOOL_VERSION } from './lib/http.mjs';
 import { parseHtml } from './lib/html.mjs';
 import { redact } from './lib/redact.mjs';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('seo-render', 'Usage: node scripts/seo-render.mjs <url> …'); // unexpected errors: message and exit code 3
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);

@@ -13,17 +13,20 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from './lib/http.mjs';
 import { score, RUBRIC, BASIS } from './lib/rubric.mjs';
+import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
-const args = process.argv.slice(2);
-const opt = (f) => {
-  const i = args.indexOf(f);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-const checkFile = opt('--check');
-if (!checkFile) {
-  console.error('Usage: node scripts/seo-score.mjs --check check.json [--render render.json] [--judged judged.json] [--out score.json] [--md]');
-  process.exit(2);
+const USAGE = 'Usage: node scripts/seo-score.mjs --check check.json [--render render.json] [--judged judged.json] [--out score.json] [--md]';
+const onError = handleErrors('seo-score', USAGE);
+let parsed;
+try {
+  parsed = parseArgs(process.argv.slice(2), { '--check': { type: 'file' }, '--render': { type: 'file' }, '--judged': { type: 'file' }, '--out': { type: 'string' }, '--md': { type: 'flag' } });
+  if (!parsed.has('--check')) throw new UsageError('--check is required');
+} catch (e) {
+  onError(e);
 }
+const opt = (f) => parsed.get(f);
+const args = { includes: (f) => parsed.has(f) };
+const checkFile = opt('--check');
 const read = (f) => {
   const text = readFileSync(f, 'utf8');
   return { file: f, sha256: sha256(text), json: JSON.parse(text) };

@@ -18,7 +18,9 @@
 //   --json              print the evidence JSON instead of text
 //   --out FILE          also write the evidence JSON to FILE
 //   --save-html DIR     save every HTML page received (file names = SHA-256 of the body)
-// Read-only: GET and HEAD requests only, one at a time per host. Exit code 1 if any check fails, 2 on usage error.
+//   --quiet             no progress messages on stderr
+// Read-only: GET and HEAD requests only, one at a time per host.
+// Exit codes: 0 = no failing check, 1 = some checks fail, 2 = usage error, 3 = site unreachable or unexpected error.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,20 +34,39 @@ import { nearDuplicates, responsiveDuplicates } from './lib/dupes.mjs';
 import { detectLanguage, hreflangIssues, siteLanguages } from './lib/i18n.mjs';
 import { detectTech, clientOnly } from './lib/tech.mjs';
 import { checkExternalLinks } from './lib/links.mjs';
+import { parseArgs, parseSiteUrl, handleErrors, UsageError } from './lib/args.mjs';
 
+const USAGE = 'Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--external] [--external-limit N] [--ai-bots] [--sample N] [--facts FILE] [--redirect-map FILE] [--limit N] [--delay MS] [--json] [--out FILE] [--save-html DIR] [--quiet]';
+const onError = handleErrors('seo-check', USAGE);
 const args = process.argv.slice(2);
-const flag = (f) => args.includes(f);
-const opt = (f, fallback) => {
-  const i = args.indexOf(f);
-  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : fallback;
-};
-const VALUE_FLAGS = ['--limit', '--sample', '--facts', '--out', '--save-html', '--external-limit', '--redirect-map', '--delay'];
-setDelay(opt('--delay', 0));
-const LIMIT = Number(opt('--limit', 50)) || 50;
-const SAMPLE = Number(opt('--sample', 5)) || 5;
-const EXTERNAL_LIMIT = Number(opt('--external-limit', 100)) || 100;
-// URLs are normalised once (https://example.com → https://example.com/) so the same page is never checked twice
-// or compared with its own canonical as if it were another URL.
+let parsed;
+let inputs;
+try {
+  parsed = parseArgs(args, {
+    '--hosts': { type: 'flag' },
+    '--links': { type: 'flag' },
+    '--external': { type: 'flag' },
+    '--ai-bots': { type: 'flag' },
+    '--json': { type: 'flag' },
+    '--quiet': { type: 'flag' },
+    '--limit': { type: 'int', min: 1, max: 50000 },
+    '--sample': { type: 'int', min: 1, max: 100 },
+    '--external-limit': { type: 'int', min: 1, max: 10000 },
+    '--delay': { type: 'int', min: 0, max: 60000 },
+    '--facts': { type: 'file' },
+    '--redirect-map': { type: 'file' },
+    '--out': { type: 'string' },
+    '--save-html': { type: 'string' },
+  });
+  // URLs are normalised once (https://example.com → https://example.com/) so the same page is never checked
+  // twice or compared with its own canonical as if it were another URL.
+  inputs = parsed.positionals.map(parseSiteUrl);
+  if (!inputs.length) throw new UsageError('give at least one URL to audit');
+} catch (e) {
+  onError(e);
+}
+const flag = (f) => parsed.has(f);
+const opt = (f, fallback) => parsed.get(f, fallback);
 const normalize = (u) => {
   try {
     return new URL(u).href;
@@ -53,11 +74,14 @@ const normalize = (u) => {
     return u;
   }
 };
-const inputs = args.filter((a, i) => /^https?:\/\//i.test(a) && !VALUE_FLAGS.includes(args[i - 1])).map(normalize);
-if (!inputs.length) {
-  console.error('Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--external] [--external-limit N] [--ai-bots] [--sample N] [--facts FILE] [--redirect-map FILE] [--limit N] [--delay MS] [--json] [--out FILE] [--save-html DIR]');
-  process.exit(2);
-}
+setDelay(opt('--delay', 0));
+const LIMIT = opt('--limit', 50);
+const SAMPLE = opt('--sample', 5);
+const EXTERNAL_LIMIT = opt('--external-limit', 100);
+// Progress on stderr (stdout stays clean for --json). One line per phase; pages counted every 10 in logs.
+const progress = (msg) => {
+  if (!flag('--quiet')) console.error(`seo-check: ${msg}`);
+};
 
 const results = []; // { check, url, result: pass|fail|info, confidence: high|medium, detail, data?, observedAt }
 const add = (check, url, result, detail, extra = {}) =>
@@ -294,6 +318,7 @@ let targets = inputs;
   }
 }
 
+progress(`auditing ${first.href} (read-only)`);
 const robotsTrace = await trace(`${origin}/robots.txt`);
 const robotsStatus = robotsTrace.final?.status;
 let robots = { groups: [], sitemaps: [] };
@@ -359,7 +384,10 @@ if (inputs.length === 1 && (first.pathname === '/' || first.pathname === '')) {
   importantSet = new Set(targets);
 }
 
+progress(`checking ${targets.length} page(s)${sitemapSet.size ? ' from the sitemap' : ''}`);
+let done = 0;
 for (const url of targets) {
+  if (++done % 10 === 0 || done === targets.length) progress(`pages ${done}/${targets.length}`);
   await checkPage(url, { important: importantSet.has(url), inSitemap: sitemapSet.has(url) });
   const u = new URL(url);
   for (const agent of robotsKnown ? ['*', 'Googlebot'] : []) {
@@ -393,6 +421,7 @@ for (const c of CRAWLERS) {
   else if (resources.size) add('robots-resources', origin, 'pass', `${resources.size} same-site scripts/stylesheets allowed for Googlebot`);
 }
 
+progress('cross-page checks: canonical targets, hreflang, duplicates, pagination');
 // Canonical targets: a canonical that points to another URL must point to a live, indexable, self-canonical page.
 {
   const toCheck = new Map();
@@ -513,6 +542,7 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
 }
 
 if (flag('--hosts')) {
+  progress('host variants (http, www)');
   const host = first.host.replace(/^www\./, '');
   const variants = [`http://${host}/`, `http://www.${host}/`, `https://${host}/`, `https://www.${host}/`];
   // Where the canonical home really ends (a multilingual site may send / to /fr/ or /nl): every variant must
@@ -534,6 +564,7 @@ if (flag('--hosts')) {
 }
 
 if (flag('--links')) {
+  progress('internal links');
   const linkSources = new Map();
   for (const p of pages)
     for (const h of p.hrefs) {
@@ -553,6 +584,7 @@ if (flag('--links')) {
 }
 
 if (flag('--external')) {
+  progress('external links');
   const ext = new Map();
   for (const p of pages)
     for (const h of p.hrefs) {
@@ -599,6 +631,7 @@ if (mapFile) {
 
 let aiAccess = null;
 if (flag('--ai-bots')) {
+  progress('crawler user agents (--ai-bots)');
   aiAccess = {};
   const sample = targets.slice(0, SAMPLE);
   const browser = {};

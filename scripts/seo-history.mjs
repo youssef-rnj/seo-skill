@@ -15,6 +15,9 @@ import { basename, join } from 'node:path';
 import { sha256 } from './lib/http.mjs';
 import { score as computeScore } from './lib/rubric.mjs';
 import { compareFindings, compareUrls, recurringFindings, findingsMarkdown, urlsMarkdown, fmtScore, scoreDelta } from './lib/history.mjs';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('seo-history', 'Usage: node scripts/seo-history.mjs add|list|compare|recurring …'); // unexpected errors: message and exit code 3
 
 const [cmd, ...args] = process.argv.slice(2);
 const opt = (f, fallback) => {

@@ -136,3 +136,24 @@ test('scores need evidence: nothing checked is "not scored", never 0 or 100', ()
   const notVerified = score({ results: [{ check: 'status', url: 'https://x.test/', result: 'info', confidence: 'high', data: { notVerified: true } }] });
   assert.equal(notVerified.categories.find((c) => c.key === 'technical').scored, false, 'not-verified results are not evidence');
 });
+
+test('command line: typed options, clear errors (exit 2), unexpected errors (exit 3, keys redacted)', async () => {
+  const { parseArgs, parseSiteUrl, UsageError } = await import('../lib/args.mjs');
+  const spec = { '--limit': { type: 'int', min: 1, max: 10 }, '--json': { type: 'flag' }, '--mode': { type: 'choice', choices: ['a', 'b'] } };
+  const p = parseArgs(['https://x.test/', '--limit=3', '--json', '--mode', 'b'], spec);
+  assert.deepEqual([p.get('--limit'), p.has('--json'), p.get('--mode'), p.positionals], [3, true, 'b', ['https://x.test/']]);
+  for (const bad of [['--limit', '-5'], ['--limit', '2.5'], ['--limit'], ['--nope'], ['--mode', 'c']]) assert.throws(() => parseArgs(bad, spec), UsageError, bad.join(' '));
+  assert.throws(() => parseSiteUrl('example.com'), /did you mean https:\/\/example\.com\//);
+  assert.throws(() => parseSiteUrl('ftp://x.test/'), /only http/);
+  const usage = (args) => new Promise((r) => execFile(process.execPath, [check, ...args], (err, stdout, stderr) => r({ code: err?.code ?? 0, stderr })));
+  const r = await usage(['--limit', '0', 'https://x.test/']);
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /--limit must be at least 1/);
+  // A crashing script reports exit 3 and redacts anything that looks like a key.
+  const crash = join(dir, 'crash.mjs');
+  writeFileSync(crash, `import { handleErrors } from ${JSON.stringify(new URL('../lib/args.mjs', import.meta.url).href)};\nhandleErrors('demo-script', 'usage');\nthrow new Error('boom with sk-ant-api03-SECRETSECRETSECRET');\n`);
+  const c = await new Promise((res) => execFile(process.execPath, [crash], (err, stdout, stderr) => res({ code: err?.code, stderr })));
+  assert.equal(c.code, 3);
+  assert.match(c.stderr, /demo-script: unexpected error/);
+  assert.ok(!c.stderr.includes('SECRETSECRET'), 'key redacted');
+});

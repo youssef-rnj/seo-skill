@@ -15,27 +15,33 @@
 
 import { appendFileSync, readFileSync } from 'node:fs';
 import { compareFindings } from './lib/history.mjs';
+import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
-const args = process.argv.slice(2);
-const opt = (f, fallback) => {
-  const i = args.indexOf(f);
-  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : fallback;
-};
-const usage = (msg) => {
-  console.error(`${msg ? `${msg}\n` : ''}Usage: node scripts/seo-gate.mjs --score score.json [--baseline baseline-score.json] [--min-score N] [--fail-on none|critical|high|new|regression] [--summary FILE]`);
-  process.exit(2);
-};
+const USAGE = 'Usage: node scripts/seo-gate.mjs --score score.json [--baseline baseline-score.json] [--min-score N] [--fail-on none|critical|high|new|regression] [--summary FILE] [--annotations]';
+const onError = handleErrors('seo-gate', USAGE);
+const usage = (msg) => onError(new UsageError(msg ?? 'missing arguments'));
+let parsed;
+try {
+  parsed = parseArgs(process.argv.slice(2), {
+    '--score': { type: 'file' },
+    '--baseline': { type: 'file' },
+    '--min-score': { type: 'number', min: 0, max: 100 },
+    '--fail-on': { type: 'choice', choices: ['none', 'critical', 'high', 'new', 'regression'] },
+    '--summary': { type: 'string' },
+    '--annotations': { type: 'flag' },
+  });
+  if (!parsed.has('--score')) throw new UsageError('--score is required');
+} catch (e) {
+  onError(e);
+}
+const opt = (f, fallback) => parsed.get(f, fallback);
 const scoreFile = opt('--score');
-if (!scoreFile) usage();
 const failOn = opt('--fail-on', 'critical');
-if (!['none', 'critical', 'high', 'new', 'regression'].includes(failOn)) usage(`Unknown --fail-on value: ${failOn}`);
 const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const score = read(scoreFile);
 const baseline = opt('--baseline') ? read(opt('--baseline')) : null;
 if (['new', 'regression'].includes(failOn) && !baseline) usage(`--fail-on ${failOn} needs --baseline`);
-const minScore = opt('--min-score') !== undefined ? Number(opt('--min-score')) : null;
-if (minScore !== null && !(Number.isFinite(minScore) && minScore >= 0 && minScore <= 100)) usage(`--min-score must be a number from 0 to 100, got "${opt('--min-score')}"`);
-if (args.includes('--min-score') && opt('--min-score') === undefined) usage('--min-score needs a value');
+const minScore = opt('--min-score', null);
 const fmt = (t) => (t === null || t === undefined ? 'not scored' : `${t}/100`);
 
 const reasons = [];
