@@ -34,6 +34,8 @@ jobs:
         run: npm run demo
       - name: CLI help
         run: node scripts/cli.mjs --help
+      - name: Synthetic benchmark (seeded defects found, no false positive, platform detected)
+        run: npm run benchmark
 
   action:
     name: GitHub Action self-test

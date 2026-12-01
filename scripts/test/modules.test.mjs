@@ -240,3 +240,8 @@ test('install: copies the skill into the Claude and shared agent folders, never 
   }
   assert.match(execFileSync(process.execPath, [cli, 'install', '--agent', 'claude'], { encoding: 'utf8', env }), /already exists, left unchanged/);
 });
+
+test('technology: WordPress plugin markers need WordPress (a Shopify "wpmLoader" is not WPML)', () => {
+  const t = detectTech('<script src="https://cdn.shopify.com/s/x.js"></script><script>wpmLoader({shopId: 1})</script>');
+  assert.ok(!t.detected.some((d) => d.name === 'WPML'));
+});

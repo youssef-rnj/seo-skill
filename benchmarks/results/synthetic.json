@@ -1,0 +1,118 @@
+[
+  {
+    "site": "nextjs-app-router",
+    "architecture": "Next.js (App Router)",
+    "pages": 3,
+    "expected": [
+      "canonical",
+      "robots-resources",
+      "soft-404"
+    ],
+    "found": [
+      "canonical",
+      "robots-resources",
+      "soft-404"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "stack": "nextjs",
+    "commerce": null,
+    "stackOk": true,
+    "tool": "seo-check 2.2.0",
+    "rubric": "v4"
+  },
+  {
+    "site": "wordpress-yoast",
+    "architecture": "WordPress + Yoast SEO",
+    "pages": 4,
+    "expected": [
+      "article-markup",
+      "canonical",
+      "pagination"
+    ],
+    "found": [
+      "article-markup",
+      "canonical",
+      "pagination"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "stack": "wordpress",
+    "commerce": null,
+    "stackOk": true,
+    "tool": "seo-check 2.2.0",
+    "rubric": "v4"
+  },
+  {
+    "site": "laravel-blade",
+    "architecture": "Laravel (Blade)",
+    "pages": 3,
+    "expected": [
+      "duplicate-title",
+      "redirect-temporary",
+      "sitemap-url"
+    ],
+    "found": [
+      "duplicate-title",
+      "redirect-temporary",
+      "sitemap-url"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "stack": "laravel",
+    "commerce": null,
+    "stackOk": true,
+    "tool": "seo-check 2.2.0",
+    "rubric": "v4"
+  },
+  {
+    "site": "static-html",
+    "architecture": "Static HTML",
+    "pages": 3,
+    "expected": [
+      "images-alt",
+      "lang",
+      "open-graph",
+      "sitemap",
+      "viewport-zoom"
+    ],
+    "found": [
+      "images-alt",
+      "lang",
+      "open-graph",
+      "sitemap",
+      "viewport-zoom"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "stack": "static-or-other",
+    "commerce": null,
+    "stackOk": true,
+    "tool": "seo-check 2.2.0",
+    "rubric": "v4"
+  },
+  {
+    "site": "shop-shopify-like",
+    "architecture": "E-commerce (Shopify-style storefront)",
+    "pages": 4,
+    "expected": [
+      "indexable",
+      "json-ld-required",
+      "pagination",
+      "sitemap-url"
+    ],
+    "found": [
+      "indexable",
+      "json-ld-required",
+      "pagination",
+      "sitemap-url"
+    ],
+    "missed": [],
+    "unexpected": [],
+    "stack": "other-cms",
+    "commerce": "Shopify store",
+    "stackOk": true,
+    "tool": "seo-check 2.2.0",
+    "rubric": "v4"
+  }
+]

@@ -44,7 +44,16 @@ setDelay(opt('--delay', 0));
 const LIMIT = Number(opt('--limit', 50)) || 50;
 const SAMPLE = Number(opt('--sample', 5)) || 5;
 const EXTERNAL_LIMIT = Number(opt('--external-limit', 100)) || 100;
-const inputs = args.filter((a, i) => /^https?:\/\//i.test(a) && !VALUE_FLAGS.includes(args[i - 1]));
+// URLs are normalised once (https://example.com → https://example.com/) so the same page is never checked twice
+// or compared with its own canonical as if it were another URL.
+const normalize = (u) => {
+  try {
+    return new URL(u).href;
+  } catch {
+    return u;
+  }
+};
+const inputs = args.filter((a, i) => /^https?:\/\//i.test(a) && !VALUE_FLAGS.includes(args[i - 1])).map(normalize);
 if (!inputs.length) {
   console.error('Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--external] [--external-limit N] [--ai-bots] [--sample N] [--facts FILE] [--redirect-map FILE] [--limit N] [--delay MS] [--json] [--out FILE] [--save-html DIR]');
   process.exit(2);
@@ -104,7 +113,7 @@ async function sitemapUrls(url, depth = 0, { quiet = false } = {}) {
   const notes = lastmodNotes(sm.entries);
   if (notes.length) add('sitemap-lastmod', url, 'info', notes.join('; '));
   sitemapEntries.push(...sm.entries);
-  return sm.entries.map((e) => e.loc);
+  return sm.entries.map((e) => normalize(e.loc));
 }
 
 // ---------- page checks ----------
@@ -283,9 +292,18 @@ let importantSet = new Set(inputs.map((u) => new URL(u).href));
 let sitemapSet = new Set();
 if (inputs.length === 1 && (first.pathname === '/' || first.pathname === '')) {
   const urls = [];
-  if (robots.sitemaps.length) for (const s of robots.sitemaps) urls.push(...((await sitemapUrls(s)) || []));
+  // A Sitemap: line must be an absolute URL (a template left unrendered, such as "{{ site.url }}/sitemap.xml", is not).
+  const declared = robots.sitemaps.filter((s) => {
+    try {
+      return /^https?:$/.test(new URL(s).protocol);
+    } catch {
+      add('sitemap', `${origin}/robots.txt`, 'fail', `robots.txt Sitemap line is not an absolute URL: "${s}"`);
+      return false;
+    }
+  });
+  if (declared.length) for (const s of declared) urls.push(...((await sitemapUrls(s)) || []));
   else {
-    // No Sitemap: line: try the usual locations (generic, index files, WordPress core) and keep the first that answers.
+    // No usable Sitemap: line: try the usual locations (generic, index files, WordPress core) and keep the first that answers.
     const tried = [];
     for (const path of ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml']) {
       tried.push(path);

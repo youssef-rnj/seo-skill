@@ -41,12 +41,14 @@
     "action.yml",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "benchmarks/"
   ],
   "scripts": {
     "test": "node scripts/test/run.mjs",
     "demo": "node scripts/demo.mjs",
-    "check": "node scripts/seo-check.mjs"
+    "check": "node scripts/seo-check.mjs",
+    "benchmark": "node benchmarks/run.mjs"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^1.13.0",

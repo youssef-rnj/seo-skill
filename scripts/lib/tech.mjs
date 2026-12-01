@@ -38,8 +38,9 @@ const SIGNS = [
   ['Rank Math', 'seo-plugin', (h) => (/Search Engine Optimization by Rank Math|rank-math/.test(h) ? 'Rank Math comment' : null)],
   ['All in One SEO', 'seo-plugin', (h) => (/All in One SEO|aioseo/.test(h) ? 'AIOSEO comment' : null)],
   ['SEOPress', 'seo-plugin', (h) => (/seopress/i.test(h) ? 'seopress marker' : null)],
-  ['WPML', 'i18n-plugin', (h) => (/wpml|sitepress-multilingual/i.test(h) ? 'WPML marker' : null)],
-  ['Polylang', 'i18n-plugin', (h) => (/polylang|pll_/i.test(h) ? 'Polylang marker' : null)],
+  // Lower-case, word-bounded markers only: "wpmLoader" (a Shopify script) once matched a looser WPML pattern.
+  ['WPML', 'i18n-plugin', (h) => (/\bwpml-ls\b|\bwpml_|sitepress-multilingual-cms/.test(h) ? 'WPML marker' : null)],
+  ['Polylang', 'i18n-plugin', (h) => (/\/plugins\/polylang|\bpll_[a-z]/.test(h) ? 'Polylang marker' : null)],
   ['TranslatePress', 'i18n-plugin', (h) => (/translatepress|trp-language/i.test(h) ? 'TranslatePress marker' : null)],
   ['Weglot', 'i18n-plugin', (h) => (/weglot/i.test(h) ? 'Weglot marker' : null)],
   // Hosting and CDN (affect headers, caching and bot protection).
@@ -73,6 +74,9 @@ export function detectTech(html = '', headers = {}, generator) {
     for (const [name, re] of [['WordPress', /wordpress/], ['Drupal', /drupal/], ['Joomla', /joomla/], ['Hugo', /hugo/], ['Jekyll', /jekyll/], ['Ghost', /ghost/], ['Wix', /wix/], ['Webflow', /webflow/]])
       if (re.test(g) && !detected.some((d) => d.name === name)) detected.push({ name, kind: ['Hugo', 'Jekyll'].includes(name) ? 'generator' : 'cms', evidence: `generator "${generator}"` });
   }
+  // WordPress plugins (SEO plugins, WPML, Polylang, TranslatePress, WooCommerce) only count on a WordPress site.
+  const wpOnly = new Set(['Yoast SEO', 'Rank Math', 'All in One SEO', 'SEOPress', 'WPML', 'Polylang', 'TranslatePress', 'WooCommerce']);
+  if (!detected.some((d) => d.name === 'WordPress')) for (let i = detected.length - 1; i >= 0; i--) if (wpOnly.has(detected[i].name)) detected.splice(i, 1);
   const names = new Set(detected.map((d) => d.name));
   const stack = names.has('WordPress') ? 'wordpress' : names.has('Next.js') ? 'nextjs' : names.has('Laravel') ? 'laravel' : detected.some((d) => d.kind === 'cms') ? 'other-cms' : clientOnly(html) ? 'spa' : 'static-or-other';
   const commerce = detected.find((d) => d.kind === 'commerce')?.name ?? null;
