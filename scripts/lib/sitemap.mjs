@@ -8,6 +8,11 @@ export function parseSitemap(xml = '') {
   const entries = [...xml.matchAll(new RegExp(`<${tag}\\b[\\s\\S]*?<\\/${tag}>`, 'gi'))].map((m) => ({
     loc: decode(m[0].match(/<loc>\s*([\s\S]*?)\s*<\/loc>/i)?.[1] ?? ''),
     lastmod: m[0].match(/<lastmod>\s*([\s\S]*?)\s*<\/lastmod>/i)?.[1],
+    // hreflang declared in the sitemap: <xhtml:link rel="alternate" hreflang="fr" href="…"/>
+    alternates: [...m[0].matchAll(/<(?:[a-z]+:)?link\b[^>]*>/gi)]
+      .map((l) => ({ rel: l[0].match(/\brel\s*=\s*["']([^"']*)["']/i)?.[1], lang: l[0].match(/\bhreflang\s*=\s*["']([^"']*)["']/i)?.[1], href: decode(l[0].match(/\bhref\s*=\s*["']([^"']*)["']/i)?.[1] ?? '') }))
+      .filter((l) => /alternate/i.test(l.rel ?? '') && l.lang)
+      .map(({ lang, href }) => ({ lang, href })),
   }));
   const problems = [];
   if (kind === 'unknown') problems.push('no <urlset> or <sitemapindex> root element');

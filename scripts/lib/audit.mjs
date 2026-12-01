@@ -67,6 +67,41 @@ const linkHeaderCanonical = (headers, base) => {
 
 // ---------- sitemap ----------
 const sitemapEntries = [];
+// hreflang can be declared in the HTML, in HTTP Link headers or in the sitemap (Google accepts each). They are
+// merged per page so the return-link and code checks see every declaration; the hreflang check names the sources.
+let sitemapAlternates = null;
+const alternatesFromSitemap = (u) => {
+  if (!sitemapAlternates) {
+    sitemapAlternates = new Map();
+    for (const e of sitemapEntries) if (e.alternates?.length) sitemapAlternates.set(normalize(e.loc), e.alternates.map((a) => ({ lang: a.lang, href: normalize(a.href) })));
+  }
+  return sitemapAlternates.get(u) ?? [];
+};
+const alternatesFromHeader = (headers, base) =>
+  (headers.get('link') || '')
+    .split(/,\s*(?=<)/)
+    .map((part) => ({ href: part.match(/^\s*<([^>]*)>/)?.[1], rel: part.match(/;\s*rel\s*=\s*"?([^";]+)"?/i)?.[1], lang: part.match(/;\s*hreflang\s*=\s*"?([^";]+)"?/i)?.[1] }))
+    .filter((l) => l.href && l.lang && /alternate/i.test(l.rel ?? ''))
+    .map((l) => {
+      try {
+        return { lang: l.lang, href: new URL(l.href, base).href };
+      } catch {
+        return { lang: l.lang, href: '', raw: l.href };
+      }
+    });
+function mergeAlternates(q, f, url) {
+  const sources = new Set(q.hreflang.length ? ['HTML'] : []);
+  const add = (list, source) => {
+    for (const h of list) {
+      sources.add(source);
+      if (!q.hreflang.some((x) => x.lang.toLowerCase() === h.lang.toLowerCase() && x.href === h.href)) q.hreflang.push({ lang: h.lang, href: h.href, raw: h.raw ?? h.href });
+    }
+  };
+  add(alternatesFromHeader(f.headers, f.url), 'HTTP Link header');
+  add(alternatesFromSitemap(f.url).length ? alternatesFromSitemap(f.url) : alternatesFromSitemap(url), 'sitemap');
+  q.hreflangSources = [...sources];
+  return q;
+}
 async function sitemapUrls(url, depth = 0, { quiet = false } = {}) {
   const t = await trace(url);
   if (!t.final || t.final.status !== 200 || !t.final.body) {
@@ -135,7 +170,7 @@ async function checkPage(url, { important = false, inSitemap = false } = {}) {
   }
   checkedFinal.add(f.url);
 
-  const p = parseHtml(f.body, f.url);
+  const p = mergeAlternates(parseHtml(f.body, f.url), f, url);
   const fullText = visibleText(f.body.replace(/<main\b/i, '<div').replace(/<\/main>/i, '</div>'));
   const text = mainText(f.body);
   const xrt = f.headers.get('x-robots-tag') || '';
@@ -307,7 +342,7 @@ progress('cross-page checks: canonical targets, hreflang, duplicates, pagination
     const info = { url: u, finalUrl: f?.url, status: f?.status ?? 0, noAnalysis: true };
     if (f?.status === 200 && /html/i.test(f.type)) {
       freeze(u, f);
-      const q = parseHtml(f.body, f.url);
+      const q = mergeAlternates(parseHtml(f.body, f.url), f, u);
       Object.assign(info, { noindex: snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex, canonical: q.canonicalAbs, lang: q.lang, hreflang: q.hreflang });
     }
     pageInfo.set(u, info);

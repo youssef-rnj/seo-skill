@@ -192,3 +192,31 @@ test('worse findings: more pages, higher severity or now confirmed; gate --fail-
   assert.equal(w.code, 1);
   assert.match(w.out, /3 finding\(s\) got worse: A \(pages 1 → 40\)/);
 });
+
+test('hreflang declared only in the sitemap or in HTTP Link headers is checked like HTML hreflang', async () => {
+  const { parseSitemap } = await import('../lib/sitemap.mjs');
+  const sm = parseSitemap('<urlset xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>https://x.test/fr/</loc><xhtml:link rel="alternate" hreflang="fr" href="https://x.test/fr/"/><xhtml:link rel="alternate" hreflang="en-UK" href="https://x.test/en/"/></url></urlset>');
+  assert.deepEqual(sm.entries[0].alternates.map((a) => a.lang), ['fr', 'en-UK']);
+  let hostBase;
+  const srv = createServer((req, res) => {
+    const host = `http://${req.headers.host}`;
+    if (req.url === '/robots.txt') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(`User-agent: *\nAllow: /\nSitemap: ${host}/sitemap.xml\n`); }
+    if (req.url === '/sitemap.xml') {
+      res.writeHead(200, { 'content-type': 'application/xml' });
+      return res.end(`<urlset xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>${host}/</loc><xhtml:link rel="alternate" hreflang="fr" href="${host}/"/><xhtml:link rel="alternate" hreflang="en-UK" href="${host}/en"/></url></urlset>`);
+    }
+    if (req.url === '/') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(page('FR', `<link rel="canonical" href="${host}/">`)); }
+    if (req.url === '/en') { res.writeHead(200, { 'content-type': 'text/html', link: `<${host}/en>; rel="alternate"; hreflang="en"` }); return res.end(page('EN', `<link rel="canonical" href="${host}/en">`)); }
+    res.writeHead(404); res.end();
+  });
+  hostBase = await listen(srv);
+  try {
+    const ev = JSON.parse((await run([`${hostBase}/`, '--json', '--quiet'])).stdout);
+    const h = ev.results.find((r) => r.check === 'hreflang');
+    assert.match(h.detail, /from sitemap/);
+    assert.match(ev.results.filter((r) => r.check === 'hreflang-code').map((r) => r.detail).join(' '), /en-UK/);
+    assert.match(ev.results.filter((r) => r.check === 'hreflang-return').map((r) => r.detail).join(' '), /does not link back/);
+  } finally {
+    srv.close();
+  }
+});

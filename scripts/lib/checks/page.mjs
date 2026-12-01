@@ -36,7 +36,7 @@ export function pageContentChecks({ add, f, p, dir, headerCanonical, canonicalAb
   add('lang', f.url, p.lang ? 'pass' : 'fail', p.lang ? `lang="${p.lang}"` : '<html> has no lang attribute');
   if (p.hreflang.length) {
     const self = p.hreflang.some((h) => h.href === f.url);
-    add('hreflang', f.url, self ? 'pass' : 'fail', `${p.hreflang.length} alternates; self-reference ${self ? 'present' : 'missing'}`, { data: { alternates: p.hreflang } });
+    add('hreflang', f.url, self ? 'pass' : 'fail', `${p.hreflang.length} alternates${p.hreflangSources?.length ? ` (from ${p.hreflangSources.join(', ')})` : ''}; self-reference ${self ? 'present' : 'missing'}`, { data: { alternates: p.hreflang, sources: p.hreflangSources } });
   }
 
   // Headings: an H1 and no empty heading are checked; order and several H1 are accessibility notes.
