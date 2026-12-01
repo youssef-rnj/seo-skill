@@ -29,7 +29,10 @@ export function compareFindings(beforeScore, afterScore) {
     .filter((f) => b.has(f.id))
     .map((f) => ({ ...f, before: { severity: b.get(f.id).severity, status: b.get(f.id).status, count: b.get(f.id).count } }));
   const comparable = !beforeScore || !afterScore || beforeScore.rubric === afterScore.rubric;
-  return { comparable, appeared, resolved, persisting };
+  // Worse: the same finding now affects more pages, is more severe, or went from probable to confirmed.
+  const rank = { low: 1, medium: 2, high: 3, critical: 4 };
+  const worse = persisting.filter((f) => (f.count ?? 0) > (f.before.count ?? 0) || (rank[f.severity] ?? 0) > (rank[f.before.severity] ?? 0) || (f.status === 'Confirmed' && f.before.status !== 'Confirmed'));
+  return { comparable, appeared, resolved, persisting, worse };
 }
 
 // runs: [{ id, findings: [id…] }] oldest first. Returns per finding: runs seen, first/last seen, and whether
@@ -57,7 +60,8 @@ export function findingsMarkdown(cmp) {
   const L = [];
   if (!cmp.comparable) return ['Findings not compared: the two scores use different rubric versions. Re-score both evidence files with the same seo-score.mjs.', ''];
   const row = (f, extra = '') => `| ${f.id} | ${f.severity} | ${f.status} | ${f.count ?? ''} | ${f.title}${extra} |`;
-  L.push(`New: ${cmp.appeared.length} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
+  L.push(`New: ${cmp.appeared.length} · Worse: ${cmp.worse?.length ?? 0} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
+  if (cmp.worse?.length) L.push('**Worse** (more pages, higher severity, or now confirmed)', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.worse.map((f) => row(f, ` (pages ${f.before.count ?? '?'} → ${f.count ?? '?'}${f.before.severity !== f.severity ? `, ${f.before.severity} → ${f.severity}` : ''}${f.before.status !== f.status ? `, ${f.before.status} → ${f.status}` : ''})`)), '');
   if (cmp.appeared.length) L.push('**New findings**', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.appeared.map((f) => row(f)), '');
   if (cmp.resolved.length) L.push('**Resolved** (no longer found with the same checks)', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.resolved.map((f) => row(f)), '');
   if (cmp.persisting.length)

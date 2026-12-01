@@ -168,3 +168,27 @@ test('seo-gate --annotations: errors for confirmed critical/high, warnings other
   assert.equal(lines.filter((l) => l.startsWith('::warning')).length, 2);
   assert.match(lines[0], /^::error title=SEO TECH-x0 \(high%2C Confirmed\)::T, with: punctuation: 1 page/);
 });
+
+test('worse findings: more pages, higher severity or now confirmed; gate --fail-on worse', async () => {
+  const { compareFindings } = await import('../lib/history.mjs');
+  const f = (id, count, severity = 'medium', status = 'Confirmed') => ({ id, count, severity, status, title: id });
+  const before = { rubric: 'v5', total: 80, criticalFlags: [], findings: [f('A', 1), f('B', 2, 'low'), f('C', 3, 'medium', 'Probable'), f('D', 5)] };
+  const after = { rubric: 'v5', total: 78, criticalFlags: [], findings: [f('A', 40), f('B', 2, 'high'), f('C', 3), f('D', 2)], coverage: { pages: 40, scoredWeight: 67, notRun: [] } };
+  assert.deepEqual(compareFindings(before, after).worse.map((x) => x.id), ['A', 'B', 'C']);
+  const b = join(dir, 'worse-before.json');
+  const a = join(dir, 'worse-after.json');
+  writeFileSync(b, JSON.stringify(before));
+  writeFileSync(a, JSON.stringify(after));
+  const gate = (mode) => {
+    try {
+      execFileSync(process.execPath, [join(here, '..', 'seo-gate.mjs'), '--score', a, '--baseline', b, '--fail-on', mode], { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
+      return { code: 0 };
+    } catch (e) {
+      return { code: e.status, out: e.stdout };
+    }
+  };
+  assert.equal(gate('new').code, 0, 'no new finding');
+  const w = gate('worse');
+  assert.equal(w.code, 1);
+  assert.match(w.out, /3 finding\(s\) got worse: A \(pages 1 → 40\)/);
+});

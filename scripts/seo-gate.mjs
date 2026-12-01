@@ -2,13 +2,14 @@
 // seo-gate.mjs — pass/fail decision for CI from a score file, optionally against a baseline score.
 //
 //   node scripts/seo-gate.mjs --score score.json [--baseline baseline-score.json] [--min-score N]
-//        [--fail-on none|critical|high|new|regression] [--summary FILE]
+//        [--fail-on none|critical|high|new|worse|regression] [--summary FILE]
 //
 // --fail-on (default "critical"):
 //   none         never fail on findings (only --min-score can fail)
 //   critical     fail when a confirmed critical flag caps the score
 //   high         fail on any confirmed critical or high finding
 //   new          fail when a finding appears that the baseline did not have (needs --baseline)
+//   worse        like new, and also fail when a finding affects more pages, is more severe or became confirmed
 //   regression   fail when the score drops below the baseline score (needs --baseline, same rubric)
 // Writes a Markdown summary to --summary, or to $GITHUB_STEP_SUMMARY when it is set.
 // Exit code 0 = pass, 1 = gate failed, 2 = usage error. Read-only: it never requests anything.
@@ -26,7 +27,7 @@ try {
     '--score': { type: 'file' },
     '--baseline': { type: 'file' },
     '--min-score': { type: 'number', min: 0, max: 100 },
-    '--fail-on': { type: 'choice', choices: ['none', 'critical', 'high', 'new', 'regression'] },
+    '--fail-on': { type: 'choice', choices: ['none', 'critical', 'high', 'new', 'worse', 'regression'] },
     '--summary': { type: 'string' },
     '--annotations': { type: 'flag' },
   });
@@ -40,7 +41,7 @@ const failOn = opt('--fail-on', 'critical');
 const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const score = read(scoreFile);
 const baseline = opt('--baseline') ? read(opt('--baseline')) : null;
-if (['new', 'regression'].includes(failOn) && !baseline) usage(`--fail-on ${failOn} needs --baseline`);
+if (['new', 'worse', 'regression'].includes(failOn) && !baseline) usage(`--fail-on ${failOn} needs --baseline`);
 const minScore = opt('--min-score', null);
 const fmt = (t) => (t === null || t === undefined ? 'not scored' : `${t}/100`);
 
@@ -59,7 +60,8 @@ if (baseline) {
   cmp = compareFindings(baseline, score);
   if (!cmp.comparable) reasons.push(`baseline uses rubric ${baseline.rubric}, current ${score.rubric}: re-score the baseline evidence`);
   else {
-    if (failOn === 'new' && cmp.appeared.length) reasons.push(`${cmp.appeared.length} new finding(s): ${cmp.appeared.map((f) => f.id).join(', ')}`);
+    if (['new', 'worse'].includes(failOn) && cmp.appeared.length) reasons.push(`${cmp.appeared.length} new finding(s): ${cmp.appeared.map((f) => f.id).join(', ')}`);
+    if (failOn === 'worse' && cmp.worse.length) reasons.push(`${cmp.worse.length} finding(s) got worse: ${cmp.worse.map((f) => `${f.id} (pages ${f.before.count ?? '?'} → ${f.count ?? '?'})`).join(', ')}`);
     if (failOn === 'regression' && score.total !== null && baseline.total !== null && score.total < baseline.total) reasons.push(`score dropped from ${baseline.total} to ${score.total}`);
   }
 }
@@ -82,7 +84,7 @@ L.push(`Score **${fmt(score.total)}** (rubric ${score.rubric}${baseline && cmp?.
 if (score.coverage) L.push(`Coverage: ${score.coverage.pages} page(s), ${score.coverage.scoredWeight}/100 weight with evidence${score.coverage.notRun?.length ? `; not run: ${score.coverage.notRun.map((g) => g.name).join(', ')}` : ''}`);
 L.push('');
 if (!pass) L.push('**Why it failed**', '', ...reasons.map((r) => `- ${r}`), '');
-if (cmp?.comparable) L.push(`New: ${cmp.appeared.length} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
+if (cmp?.comparable) L.push(`New: ${cmp.appeared.length} · Worse: ${cmp.worse.length} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
 if (score.findings.length) {
   L.push('| ID | Status | Severity | Basis | Pages | Finding |', '|---|---|---|---|---|---|');
   for (const f of score.findings.slice(0, 25)) L.push(`| ${f.id} | ${f.status} | ${f.severity} | ${f.basis ?? ''} | ${f.count ?? ''} | ${f.title} |`);

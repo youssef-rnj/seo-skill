@@ -198,6 +198,19 @@ export function coverage(results, categories) {
 
 const STATE = { Confirmed: 'detected', Probable: 'suspected' };
 
+// Who can fix a finding. 'code': code or configuration in the site repository (templates, robots.txt, sitemap
+// generator, structured data, redirects in the framework): a coding agent can prepare the change, a person
+// approves and deploys it. 'content': the owner's words, images or decisions (visible text needs approval).
+// 'server': server, CDN, DNS or platform settings, often outside the repository. Nothing is ever applied
+// automatically: the skill's rules require approval for every change.
+export const FIX_KINDS = {
+  title: 'content', 'duplicate-title': 'content', description: 'content', 'duplicate-description': 'content',
+  'duplicate-content': 'content', headings: 'content', 'external-link': 'content', 'images-alt': 'content',
+  'facts-phone-visible': 'content',
+  'host-variant': 'server', 'ai-access': 'server',
+};
+export const fixKind = (check) => FIX_KINDS[check] ?? 'code';
+
 export function score({ results, judged = { reviewed: [], findings: [] } }) {
   const findings = [];
   const byCheck = new Map();
@@ -230,6 +243,8 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
       impact: def.impact,
       fix: def.fix,
       verify: def.verify,
+      fixKind: fixKind(check),
+      agentFixable: fixKind(check) === 'code',
     });
   }
   for (const j of judged.findings || []) {
