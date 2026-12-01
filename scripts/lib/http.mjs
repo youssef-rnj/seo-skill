@@ -111,7 +111,7 @@ export async function trace(url, { ua = DEFAULT_UA, maxHops = 10 } = {}) {
     try {
       res = await hop(current, ua);
     } catch (e) {
-      return { hops, error: `${current}: ${e.code === 'PRIVATE_ADDRESS' ? e.message : e.cause?.code || e.name || e.message}` };
+      return { hops, error: `${current}: ${e.code === 'PRIVATE_ADDRESS' ? e.message : e.cause?.code || e.cause?.message || (e.name === 'TimeoutError' ? 'timeout' : e.message)}` };
     }
     const location = res.headers.get('location');
     hops.push({ url: current, status: res.status, location: location || undefined });

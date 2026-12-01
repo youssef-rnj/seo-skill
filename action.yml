@@ -37,10 +37,18 @@ inputs:
     description: 'Upload the output folder as a workflow artifact (true/false).'
     required: false
     default: 'true'
+  artifact-name:
+    description: 'Artifact name. Default: seo-report-<job id>-<output-dir>. Set it in matrix jobs (for example seo-report-${{ matrix.site }}): artifact names must be unique in a workflow run.'
+    required: false
+    default: ''
+  annotations:
+    description: 'Show findings as workflow annotations (true/false): critical and high as errors, others as warnings, at most 10 of each.'
+    required: false
+    default: 'true'
 
 outputs:
   score:
-    description: 'Score out of 100 (internal audit metric, rubric in references/audit-scoring.md).'
+    description: 'Score out of 100 (internal audit metric, rubric in references/audit-scoring.md), or empty when not scored (for example site not reachable).'
     value: ${{ steps.score.outputs.score }}
   passed:
     description: '"true" when the gate passed.'
@@ -48,13 +56,22 @@ outputs:
   report:
     description: 'Path to the Markdown report.'
     value: ${{ steps.score.outputs.report }}
+  score-json:
+    description: 'Path to score.json (findings, categories, coverage).'
+    value: ${{ steps.score.outputs.score-json }}
+  evidence-json:
+    description: 'Path to check.json (the evidence: every result, response hashes).'
+    value: ${{ steps.check.outputs.evidence-json }}
 
 runs:
   using: 'composite'
   steps:
-    - uses: actions/setup-node@v4
+    # Pinned to commit SHAs (GitHub's secure-use guidance); the comment gives the release.
+    # package-manager-cache is off: setup-node would otherwise enable caching from the caller's packageManager field.
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: '22'
+        package-manager-cache: false
 
     # Inputs are passed through environment variables, never pasted into the script (no injection).
     - id: check
@@ -71,8 +88,11 @@ runs:
         node "$GITHUB_ACTION_PATH/scripts/seo-check.mjs" "$SEO_URL" $SEO_OPTIONS --limit "$SEO_LIMIT" --out "$SEO_OUT/check.json" > "$SEO_OUT/check.txt"
         code=$?
         set -e
-        # Exit code 1 only means some checks failed: the gate decides. 2 is a usage or tool error.
-        if [ "$code" -ge 2 ]; then cat "$SEO_OUT/check.txt"; echo "::error::seo-check failed with exit code $code"; exit "$code"; fi
+        echo "evidence-json=$SEO_OUT/check.json" >> "$GITHUB_OUTPUT"
+        # 1 = some checks failed, 3 with evidence = site unreachable: the score and the gate report it.
+        # 2 = usage error, 3 without evidence = unexpected error: stop here.
+        if [ "$code" -eq 2 ] || { [ "$code" -ge 3 ] && [ ! -s "$SEO_OUT/check.json" ]; }; then cat "$SEO_OUT/check.txt"; echo "::error title=seo-skill::seo-check failed with exit code $code (see the log above)"; exit "$code"; fi
+        if [ "$code" -eq 3 ]; then echo "::error title=seo-skill::$SEO_URL could not be reached; no audit was possible"; fi
         tail -n 3 "$SEO_OUT/check.txt"
 
     - id: score
@@ -81,8 +101,9 @@ runs:
         SEO_OUT: ${{ inputs.output-dir }}
       run: |
         node "$GITHUB_ACTION_PATH/scripts/seo-score.mjs" --check "$SEO_OUT/check.json" --out "$SEO_OUT/score.json" --md > "$SEO_OUT/report.md"
-        echo "score=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).total)" "$SEO_OUT/score.json")" >> "$GITHUB_OUTPUT"
+        echo "score=$(node -e "const t=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).total;console.log(t===null?'':t)" "$SEO_OUT/score.json")" >> "$GITHUB_OUTPUT"
         echo "report=$SEO_OUT/report.md" >> "$GITHUB_OUTPUT"
+        echo "score-json=$SEO_OUT/score.json" >> "$GITHUB_OUTPUT"
 
     - id: gate
       shell: bash
@@ -91,27 +112,46 @@ runs:
         SEO_FAIL_ON: ${{ inputs.fail-on }}
         SEO_MIN: ${{ inputs.min-score }}
         SEO_BASELINE: ${{ inputs.baseline-score }}
+        SEO_ANNOTATIONS: ${{ inputs.annotations }}
       run: |
         args=(--score "$SEO_OUT/score.json" --fail-on "$SEO_FAIL_ON")
         if [ -n "$SEO_MIN" ]; then args+=(--min-score "$SEO_MIN"); fi
         if [ -n "$SEO_BASELINE" ]; then args+=(--baseline "$SEO_BASELINE"); fi
+        if [ "$SEO_ANNOTATIONS" = "true" ]; then args+=(--annotations); fi
         set +e
-        node "$GITHUB_ACTION_PATH/scripts/seo-gate.mjs" "${args[@]}" > "$SEO_OUT/gate.md"
+        node "$GITHUB_ACTION_PATH/scripts/seo-gate.mjs" "${args[@]}" > "$SEO_OUT/gate.out"
         code=$?
         set -e
+        # Annotation lines go to the log (where GitHub reads them); the rest is the Markdown report.
+        grep '^::' "$SEO_OUT/gate.out" || true
+        grep -v '^::' "$SEO_OUT/gate.out" > "$SEO_OUT/gate.md" || true
+        rm -f "$SEO_OUT/gate.out"
         if [ "$code" -eq 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; else echo "passed=false" >> "$GITHUB_OUTPUT"; fi
         echo "$code" > "$SEO_OUT/gate-exit-code"
 
+    # Artifact names must be unique in a run (upload-artifact v4+): job id + output folder, or artifact-name.
+    - id: artifact
+      if: always() && inputs.upload-artifact == 'true'
+      shell: bash
+      env:
+        SEO_OUT: ${{ inputs.output-dir }}
+        SEO_NAME: ${{ inputs.artifact-name }}
+      run: |
+        name="${SEO_NAME:-seo-report-$GITHUB_JOB-$SEO_OUT}"
+        echo "name=$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '-')" >> "$GITHUB_OUTPUT"
+
     - if: always() && inputs.upload-artifact == 'true'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: seo-report-${{ github.job }}-${{ strategy.job-index || '0' }}
+        name: ${{ steps.artifact.outputs.name }}
         path: ${{ inputs.output-dir }}
         if-no-files-found: warn
+        overwrite: true
 
     - shell: bash
       env:
         SEO_OUT: ${{ inputs.output-dir }}
       run: |
+        if [ ! -f "$SEO_OUT/gate-exit-code" ]; then echo "::error title=seo-skill::the gate did not run (an earlier step failed, see above)"; exit 3; fi
         code=$(cat "$SEO_OUT/gate-exit-code")
-        if [ "$code" -ne 0 ]; then echo "::error::SEO gate failed (see the job summary)"; exit "$code"; fi
+        if [ "$code" -ne 0 ]; then echo "::error title=seo-skill::SEO gate failed (see the job summary)"; exit "$code"; fi

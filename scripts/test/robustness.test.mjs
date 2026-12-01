@@ -157,3 +157,14 @@ test('command line: typed options, clear errors (exit 2), unexpected errors (exi
   assert.match(c.stderr, /demo-script: unexpected error/);
   assert.ok(!c.stderr.includes('SECRETSECRET'), 'key redacted');
 });
+
+test('seo-gate --annotations: errors for confirmed critical/high, warnings otherwise, escaped, at most 10 each', () => {
+  const findings = Array.from({ length: 14 }, (_, i) => ({ id: `TECH-x${i}`, title: 'T, with: punctuation', severity: i < 12 ? 'high' : 'low', status: 'Confirmed', count: 1, urls: ['https://x.test/a'] }));
+  const f = join(dir, 'ann.json');
+  writeFileSync(f, JSON.stringify({ rubric: 'v5', total: 70, criticalFlags: [], findings, coverage: { pages: 1, scoredWeight: 67, notRun: [] } }));
+  const out = execFileSync(process.execPath, [join(here, '..', 'seo-gate.mjs'), '--score', f, '--fail-on', 'none', '--annotations'], { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
+  const lines = out.split('\n').filter((l) => l.startsWith('::'));
+  assert.equal(lines.filter((l) => l.startsWith('::error')).length, 10);
+  assert.equal(lines.filter((l) => l.startsWith('::warning')).length, 2);
+  assert.match(lines[0], /^::error title=SEO TECH-x0 \(high%2C Confirmed\)::T, with: punctuation: 1 page/);
+});

@@ -65,6 +65,18 @@ if (baseline) {
 }
 
 const pass = reasons.length === 0;
+
+// GitHub workflow annotations (--annotations): confirmed critical/high findings as errors, the others as
+// warnings, at most 10 of each (GitHub shows 10 per type per step). Escaping follows the workflow-command format.
+if (parsed.has('--annotations')) {
+  const data = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const prop = (s) => data(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+  const line = (kind, f) => `::${kind} title=${prop(`SEO ${f.id} (${f.severity}, ${f.status})`)}::${data(`${f.title}: ${f.count ?? f.urls?.length ?? ''} page(s), e.g. ${f.urls?.[0] ?? ''}${f.fix ? `. Fix: ${f.fix}` : ''}`)}`;
+  const isError = (f) => f.status === 'Confirmed' && (f.severity === 'critical' || f.severity === 'high');
+  for (const f of score.findings.filter(isError).slice(0, 10)) console.log(line('error', f));
+  for (const f of score.findings.filter((f) => !isError(f)).slice(0, 10)) console.log(line('warning', f));
+  if (score.total === null) console.log(`::error title=${prop('SEO not scored')}::${data(score.notScoredReason ?? 'no evidence')}`);
+}
 const L = [`## SEO gate: ${pass ? 'passed' : 'failed'}`, ''];
 L.push(`Score **${fmt(score.total)}** (rubric ${score.rubric}${baseline && cmp?.comparable ? `, baseline ${fmt(baseline.total)}` : ''}) · fail-on: \`${failOn}\`${minScore !== null ? ` · min-score: ${minScore}` : ''}`);
 if (score.coverage) L.push(`Coverage: ${score.coverage.pages} page(s), ${score.coverage.scoredWeight}/100 weight with evidence${score.coverage.notRun?.length ? `; not run: ${score.coverage.notRun.map((g) => g.name).join(', ')}` : ''}`);
