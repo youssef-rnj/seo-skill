@@ -80,3 +80,13 @@ test('action.yml: no expression syntax in descriptions (GitHub evaluates it and 
   const bad = lines.filter((l) => /^\s*description:/.test(l) && /\$\{\{/.test(l));
   assert.deepEqual(bad, []);
 });
+
+test('SKILL.md follows the Agent Skills frontmatter rules (agentskills.io specification)', () => {
+  const fm = read('SKILL.md').match(/^---\n([\s\S]*?)\n---/)[1];
+  const keys = [...fm.matchAll(/^([a-z-]+):/gm)].map((m) => m[1]);
+  const allowed = ['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'];
+  assert.deepEqual(keys.filter((k) => !allowed.includes(k)), [], 'only the fields the specification defines');
+  const name = fm.match(/^name: (.+)$/m)[1];
+  assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase letters, digits and single hyphens');
+  assert.ok(name.length <= 64);
+});

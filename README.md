@@ -83,7 +83,7 @@ user's approval for that action, and never invents facts ([SKILL.md](SKILL.md)).
 
 ## Proof, not promises
 
-- **Tests**: 66 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
+- **Tests**: 67 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
   24 (Linux) and 22 (Windows, macOS), plus a self-test of the GitHub Action.
 - **Synthetic benchmark** (`npm run benchmark`): five sites imitating Next.js, WordPress + Yoast, Laravel, static
   HTML and a Shopify-style shop with seeded defects: [results](benchmarks/results/synthetic.md).
@@ -140,7 +140,8 @@ The audit needs Node.js 18+ and nothing else. `npm install` in the skill folder 
 - The crawl is bounded (`--limit`, default 50 sitemap URLs). Orphan pages are not discovered.
 - Crawler access tests use user-agent strings; firewalls that verify crawler IP ranges can behave differently.
 - hreflang is read from the HTML only (not from sitemaps or HTTP headers yet).
-- Tested with Claude Code; other agents rely on their documented SKILL.md support. Compatibility reports welcome.
+- Verified in Claude Code; discovered by Gemini CLI (not run with a model); other agents rely on their documented
+  SKILL.md support: [docs/compatibility.md](docs/compatibility.md). Compatibility reports welcome.
 - Indexing, rankings and AI citations cannot be measured by the scripts: they need Search Console, Bing
   Webmaster, analytics or the billed citation panel.
 

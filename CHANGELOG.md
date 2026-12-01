@@ -25,8 +25,15 @@ scores are not comparable with older ones without re-scoring the old evidence.
   (output and exit codes unchanged). Markdown report moved to `lib/report.mjs`; gate logic to `lib/gate.mjs`.
 - Code moved by an automated cut at fixed markers; verified by the unchanged benchmark (18/18) and demo score.
 
+### Verified
+- `docs/compatibility.md`: Claude Code, command line and GitHub Actions verified; Gemini CLI 0.71.1 discovers and
+  enables the skill installed by `seo-skill install` (`gemini skills list`); other agents not tested.
+- Live snapshots re-run with 2.4.0: 9/9 runs completed, 9/9 platforms detected.
+- SKILL.md frontmatter checked against the Agent Skills specification in the docs test. The npm `skills-ref`
+  package was not used: no repository or provenance, not verifiably the official tool.
+
 ### Tests
-- 66 tests: audit command (formats, files, gate, unreachable), compare (new/worse, gate), HTML escaping, worse
+- 67 tests: audit command (formats, files, gate, unreachable), compare (new/worse, gate), HTML escaping, worse
   detection, page checks without a server, hreflang from sitemap and headers.
 
 ## 2.3.0 — 2026-12-01 (rubric v5)
