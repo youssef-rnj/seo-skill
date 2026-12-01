@@ -1,0 +1,28 @@
+name: False positive / wrong finding
+description: A check reports a problem the page does not have (or misses one it has)
+labels: [false-positive]
+body:
+  - type: markdown
+    attributes:
+      value: These reports have priority. A minimal HTML or robots.txt that reproduces it helps most.
+  - type: input
+    id: check
+    attributes:
+      label: Check id
+      placeholder: canonical-target, hreflang-return, duplicate-content…
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: The finding as printed
+      description: The FAIL line or the finding from the report.
+    validations:
+      required: true
+  - type: textarea
+    id: reality
+    attributes:
+      label: What the page really does
+      description: URL (if public) or a minimal reproduction, and the official source if a search-engine rule is involved.
+    validations:
+      required: true

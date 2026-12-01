@@ -21,6 +21,7 @@ const COMMANDS = {
   logs: ['seo-logs.mjs', 'Crawler hits and AI referrals from an access log (local file).'],
   citations: ['seo-citations.mjs', 'AI citation panel (billed: dry run unless --yes).'],
   demo: ['demo.mjs', 'Audit a local demo site with known defects (no network).'],
+  install: ['install.mjs', 'Copy the skill into ~/.claude/skills and ~/.agents/skills (or --project).'],
 };
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === '--version' || cmd === 'version') {

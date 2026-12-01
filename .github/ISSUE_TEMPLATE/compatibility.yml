@@ -1,0 +1,23 @@
+name: Compatibility report
+description: Tell us how the skill behaves in your agent or on your platform
+labels: [compatibility]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent or environment
+      placeholder: Codex CLI 0.x, Copilot in VS Code, Gemini CLI, GitHub Action…
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [Works, Partly works, Does not load the skill, Scripts fail]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Install folder, what you asked, what happened.

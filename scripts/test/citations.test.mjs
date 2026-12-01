@@ -61,8 +61,15 @@ test('with --yes: rates per engine from each provider response shape', async () 
   const rep = JSON.parse(readFileSync(out, 'utf8'));
   assert.equal(rep.domain, 'example.test');
   assert.equal(rep.answers.length, 16);
-  assert.equal(rep.answers.filter((a) => a.error).length, 0, JSON.stringify(rep.answers.find((a) => a.error)));
-  assert.deepEqual(Object.fromEntries(Object.entries(rep.rates).map(([k, v]) => [k, [v.cited, v.mentioned]])), { claude: [1, 1], openai: [0, 0], perplexity: [1, 1], gemini: [1, 0] });
+  // The Claude engine needs the optional @anthropic-ai/sdk (npm install). Without it, its calls fail with a
+  // clear error and the other engines still run: the test checks both situations.
+  const hasSdk = await import('@anthropic-ai/sdk').then(() => true, () => false);
+  const errors = rep.answers.filter((a) => a.error);
+  if (hasSdk) assert.equal(errors.length, 0, JSON.stringify(errors[0]));
+  else assert.ok(errors.length === 4 && errors.every((a) => a.engine === 'claude' && /npm install/.test(a.error)), JSON.stringify(errors[0]));
+  const rates = Object.fromEntries(Object.entries(rep.rates).map(([k, v]) => [k, [v.cited, v.mentioned]]));
+  if (!hasSdk) delete rates.claude;
+  assert.deepEqual(rates, { ...(hasSdk ? { claude: [1, 1] } : {}), openai: [0, 0], perplexity: [1, 1], gemini: [1, 0] });
   assert.equal(rep.topDomains[0].domain, 'other.test');
-  assert.match(rep.answers[0].answerSha256, /^[0-9a-f]{64}$/);
+  assert.match(rep.answers.find((a) => !a.error).answerSha256, /^[0-9a-f]{64}$/);
 });

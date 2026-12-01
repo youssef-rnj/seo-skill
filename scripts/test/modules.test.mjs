@@ -225,3 +225,18 @@ test('seo-gate: critical flags, new findings against a baseline, minimum score',
   assert.equal(gate(['--score', now, '--min-score', '80', '--fail-on', 'none']).code, 0);
   assert.equal(gate(['--score', now, '--fail-on', 'new']).code, 2, 'usage error without baseline');
 });
+
+test('install: copies the skill into the Claude and shared agent folders, never overwrites without --force', () => {
+  const home = mkdtempSync(join(tmpdir(), 'seo-home-'));
+  const cli = join(here, '..', 'cli.mjs');
+  const env = { ...process.env, SEO_SKILL_HOME: home };
+  const out = execFileSync(process.execPath, [cli, 'install'], { encoding: 'utf8', env });
+  assert.match(out, /\.claude[\\/]skills[\\/]seo-skill: installed/);
+  assert.match(out, /\.agents[\\/]skills[\\/]seo-skill: installed/);
+  for (const d of ['.claude', '.agents']) {
+    assert.ok(readFileSync(join(home, d, 'skills', 'seo-skill', 'SKILL.md'), 'utf8').startsWith('---'));
+    assert.ok(readdirSync(join(home, d, 'skills', 'seo-skill', 'scripts')).includes('seo-check.mjs'));
+    assert.ok(!readdirSync(join(home, d, 'skills', 'seo-skill')).includes('node_modules'));
+  }
+  assert.match(execFileSync(process.execPath, [cli, 'install', '--agent', 'claude'], { encoding: 'utf8', env }), /already exists, left unchanged/);
+});
