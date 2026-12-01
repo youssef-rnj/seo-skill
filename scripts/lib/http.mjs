@@ -86,7 +86,7 @@ export async function hop(url, ua = DEFAULT_UA, timeoutMs = 20000) {
       if (res.status === 429) politeness.rateLimited++;
       return res;
     }
-    res.body?.cancel?.();
+    await res.body?.cancel?.().catch(() => {});
     // Retry-After in seconds is followed as given (max 30 s). Without it: back off and slow down this host.
     const header = res.headers.get('retry-after');
     const after = header !== null && /^\d+$/.test(header.trim()) ? Number(header) : NaN;
@@ -116,13 +116,14 @@ export async function trace(url, { ua = DEFAULT_UA, maxHops = 10 } = {}) {
     const location = res.headers.get('location');
     hops.push({ url: current, status: res.status, location: location || undefined });
     if (res.status >= 300 && res.status < 400 && location) {
+      // The redirect body is cancelled and awaited: a body left open (or cancelled without waiting) while the
+      // script calls process.exit() can trip a libuv assertion on Windows (UV_HANDLE_CLOSING, exit 0xC0000409).
+      await res.body?.cancel?.().catch(() => {});
       try {
         current = new URL(location, current).href;
       } catch {
-        res.body?.cancel?.();
         return { hops, error: `${current}: ${res.status} redirect with an invalid Location header "${location.slice(0, 120)}"` };
       }
-      res.body?.cancel?.();
       continue;
     }
     const type = res.headers.get('content-type') || '';
@@ -135,7 +136,7 @@ export async function trace(url, { ua = DEFAULT_UA, maxHops = 10 } = {}) {
       } catch {
         body = '';
       }
-    }
+    } else await res.body?.cancel?.().catch(() => {}); // images, PDFs…: not read, closed cleanly
     return {
       hops,
       final: { url: current, status: res.status, headers: res.headers, type, body, fetchedAt: new Date().toISOString() },

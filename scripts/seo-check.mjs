@@ -688,4 +688,6 @@ else {
   console.log(`\n${summary.counts.pass} pass, ${summary.counts.fail} fail, ${summary.counts.info} info · ${startedAt} → ${summary.finishedAt}`);
   console.log('FAIL? = medium confidence (probable). Automated checks only: rendering, Core Web Vitals and indexing need seo-render.mjs and external tools (references/validation.md).');
 }
-process.exit(summary.counts.fail ? 1 : 0);
+// exitCode instead of process.exit(): forcing an exit while fetch keep-alive sockets close can trip a libuv
+// assertion on Windows (UV_HANDLE_CLOSING, exit 0xC0000409). Node exits by itself once the sockets are idle.
+process.exitCode = summary.counts.fail ? 1 : 0;

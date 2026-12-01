@@ -235,4 +235,4 @@ else {
   for (const r of results) console.log(`${r.result.toUpperCase().padEnd(4)}${r.confidence === 'medium' && r.result === 'fail' ? '?' : ' '} ${r.check.padEnd(15)} ${r.url}  ${r.detail}`);
   console.log(`\n${summary.counts.pass} pass, ${summary.counts.fail} fail, ${summary.counts.info} info · Lighthouse ${lighthouseVersion ?? 'not run'} · screenshots in ${screensDir}`);
 }
-process.exit(summary.counts.fail ? 1 : 0);
+process.exitCode = summary.counts.fail ? 1 : 0; // not process.exit(): see seo-check.mjs (Windows libuv assertion)

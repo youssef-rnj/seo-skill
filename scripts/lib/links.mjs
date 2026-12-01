@@ -22,7 +22,7 @@ async function probe(url, timeoutMs) {
     for (let i = 0; i <= 5; i++) {
       assertAllowed(current);
       const res = await fetch(current, opts(method));
-      res.body?.cancel?.();
+      await res.body?.cancel?.().catch(() => {});
       const loc = res.headers.get('location');
       if (res.status >= 300 && res.status < 400 && loc) current = new URL(loc, current).href;
       else return { status: res.status, finalUrl: current };
