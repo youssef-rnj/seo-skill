@@ -87,7 +87,7 @@ summary, and uploads the evidence and report as an artifact. Full guide: [docs/g
 
 ```bash
 cd ~/.claude/skills/seo-skill      # or ~/.agents/skills/seo-skill
-npm test                           # 50 tests, offline
+npm test                           # offline test suite (about 10 seconds)
 npm run demo                       # audit of the local demo site
 ```
 

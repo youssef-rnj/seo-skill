@@ -12,6 +12,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFixture } from './test/fixture-server.mjs';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('demo', 'Usage: node scripts/demo.mjs [--out DIR]'); // unexpected errors: message and exit code 3
 
 const here = dirname(fileURLToPath(import.meta.url));
 const i = process.argv.indexOf('--out');

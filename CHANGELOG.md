@@ -3,6 +3,51 @@
 Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
 scores are not comparable with older ones without re-scoring the old evidence.
 
+## 2.3.0 — 2026-12-01 (rubric v5)
+
+Production fixes from the 2026-12-01 audit (P0 and P1). Scores change only for sites with missing evidence,
+unreachable home pages or robots.txt errors; re-score old evidence before comparing with v4 scores.
+
+### Fixed (P0)
+- **A malformed URL in a page crashed the whole audit** (invalid canonical, hreflang href, link, `Location`
+  header or sitemap entry → uncaught `Invalid URL`). They are now reported as findings: canonical not a valid URL,
+  hreflang alternate without a valid URL, redirect with an invalid Location; non-URL sitemap entries are not
+  fetched.
+- **Private-address guard bypass**: IPv4 addresses written inside IPv6 literals (`[::ffff:a9fe:a9fe]` =
+  169.254.169.254, NAT64, IPv4-compatible) were treated as public. IPv6 literals are now expanded and checked;
+  site-local `fec0::/10` added.
+- **An unreachable site scored 64/100**: DNS, connection, TLS and timeout errors on the home page now stop the
+  audit with a clear message and exit code 3; the evidence is written (`unreachable: true`), the score is
+  "not scored: site not reachable" with the critical flag, and the gate fails.
+- **Unreachable sites produced fake findings** (soft 404, robots.txt "status <url>").
+
+### Fixed (P1)
+- robots.txt answering 4xx (except 429) was a high-severity failure; Google treats it as no robots.txt. Now
+  information. 5xx or unreachable robots.txt makes the crawler rules unknown: crawler checks are "not verified"
+  instead of "all allowed".
+- **Scores need evidence (rubric v5)**: no page checked or no evidence gives "not scored" (null), never 0 or 100;
+  not-verified results (rate limited, rules unknown) are not evidence. Report, gate, diff and history show
+  "not scored".
+- Exit codes: 0 done, 1 checks/gate failed, 2 usage error, 3 could not complete (unreachable or unexpected
+  error, with a bug-report hint and keys redacted). A crash used to exit 1 like a normal failure.
+- Command-line validation (`lib/args.mjs`): unknown options, missing values, out-of-range numbers (`--limit -5`),
+  missing files and URLs without `https://` are clear usage errors before any request.
+- `seo-check` prints progress on stderr (`--quiet` to silence).
+- GitHub Action: artifact names collided when the action ran twice in a job (names must be unique since
+  upload-artifact v4): default name is now `seo-report-<job>-<output-dir>`, new `artifact-name` input for
+  matrices; unreachable sites still get a job summary; annotations per finding (`annotations` input); outputs
+  `score-json` and `evidence-json`; clear error when the gate did not run; setup-node v7.1.0 and upload-artifact
+  v7.0.2 pinned by commit SHA, setup-node package-manager cache disabled.
+- CI: actions pinned by SHA, job timeouts, macOS non-blocking (runner queue), exit-code smoke tests, the Action
+  self-test now uploads artifacts from two uses in one job and checks their names, plus a matrix job.
+- Intermittent crash at exit on Windows (libuv `UV_HANDLE_CLOSING`): scripts set `process.exitCode` after network
+  work and close unread response bodies.
+- Network errors name their cause (ECONNREFUSED, bad port, timeout) instead of "TypeError".
+
+### Tests
+- 58 tests (was 51): malformed pages, unreachable site, robots.txt 403/503, IPv6 guard, scores without evidence,
+  argument parsing, exit codes 2 and 3, crash-message redaction, gate annotations.
+
 ## 2.2.0 — 2026-12-01 (rubric v4, scores unchanged)
 
 ### Added

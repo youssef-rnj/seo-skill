@@ -17,6 +17,9 @@ import { join } from 'node:path';
 import { trace, sha256, TOOL_VERSION } from './lib/http.mjs';
 import { parseHtml } from './lib/html.mjs';
 import { redact } from './lib/redact.mjs';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('seo-render', 'Usage: node scripts/seo-render.mjs <url> …'); // unexpected errors: message and exit code 3
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -235,4 +238,4 @@ else {
   for (const r of results) console.log(`${r.result.toUpperCase().padEnd(4)}${r.confidence === 'medium' && r.result === 'fail' ? '?' : ' '} ${r.check.padEnd(15)} ${r.url}  ${r.detail}`);
   console.log(`\n${summary.counts.pass} pass, ${summary.counts.fail} fail, ${summary.counts.info} info · Lighthouse ${lighthouseVersion ?? 'not run'} · screenshots in ${screensDir}`);
 }
-process.exit(summary.counts.fail ? 1 : 0);
+process.exitCode = summary.counts.fail ? 1 : 0; // not process.exit(): see seo-check.mjs (Windows libuv assertion)

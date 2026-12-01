@@ -13,6 +13,9 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('install', 'Usage: seo-skill install [--project] [--agent all|claude|agents]'); // unexpected errors: message and exit code 3
 
 const args = process.argv.slice(2);
 const opt = (f, fallback) => {

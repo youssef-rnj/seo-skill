@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// seo-score.mjs — computes the audit score (rubric v4) from evidence files. Same files, same score.
+// seo-score.mjs — computes the audit score (rubric v5) from evidence files. Same files, same score.
 //
 //   node scripts/seo-score.mjs --check check.json [--render render.json] [--judged judged.json] [--out score.json] [--md]
 //
@@ -13,17 +13,20 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from './lib/http.mjs';
 import { score, RUBRIC, BASIS } from './lib/rubric.mjs';
+import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
-const args = process.argv.slice(2);
-const opt = (f) => {
-  const i = args.indexOf(f);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-const checkFile = opt('--check');
-if (!checkFile) {
-  console.error('Usage: node scripts/seo-score.mjs --check check.json [--render render.json] [--judged judged.json] [--out score.json] [--md]');
-  process.exit(2);
+const USAGE = 'Usage: node scripts/seo-score.mjs --check check.json [--render render.json] [--judged judged.json] [--out score.json] [--md]';
+const onError = handleErrors('seo-score', USAGE);
+let parsed;
+try {
+  parsed = parseArgs(process.argv.slice(2), { '--check': { type: 'file' }, '--render': { type: 'file' }, '--judged': { type: 'file' }, '--out': { type: 'string' }, '--md': { type: 'flag' } });
+  if (!parsed.has('--check')) throw new UsageError('--check is required');
+} catch (e) {
+  onError(e);
 }
+const opt = (f) => parsed.get(f);
+const args = { includes: (f) => parsed.has(f) };
+const checkFile = opt('--check');
 const read = (f) => {
   const text = readFileSync(f, 'utf8');
   return { file: f, sha256: sha256(text), json: JSON.parse(text) };
@@ -52,7 +55,7 @@ if (args.includes('--md') || !opt('--out')) console.log(toMarkdown(report));
 function toMarkdown(r) {
   const lines = [];
   const cov = r.coverage;
-  lines.push(`## Score: ${r.total}/100 (rubric ${r.rubric})`, '');
+  lines.push(r.total === null ? `## Score: not scored (rubric ${r.rubric}): ${r.notScoredReason}` : `## Score: ${r.total}/100 (rubric ${r.rubric})`, '');
   lines.push('Internal audit metric: not a Google score, does not predict rankings.', '');
   if (r.criticalFlags.length) lines.push(`**Capped at 49** because of: ${r.criticalFlags.join('; ')}`, '');
   if (r.investigateFirst.length) lines.push(`Investigate first (probable critical): ${r.investigateFirst.join('; ')}`, '');
@@ -63,7 +66,7 @@ function toMarkdown(r) {
   }
   lines.push('| Category | Weight | Effective weight | Score | Weighted |', '|---|---|---|---|---|');
   for (const c of r.categories) lines.push(`| ${c.name} | ${c.weight} | ${c.scored ? c.effectiveWeight : '—'} | ${c.scored ? c.score : 'not scored'} | ${c.scored ? c.weighted : '—'} |`);
-  lines.push(`| **Total** | | | | **${r.raw} → ${r.total}** |`, '');
+  lines.push(`| **Total** | | | | **${r.total === null ? 'not scored' : `${r.raw} → ${r.total}`}** |`, '');
   lines.push('| ID | Source | Status | Confidence | Severity | Basis | Points | Finding | Pages |', '|---|---|---|---|---|---|---|---|---|');
   for (const f of r.findings) lines.push(`| ${f.id} | ${f.source} | ${f.status} | ${f.confidence ?? ''} | ${f.severity} | ${f.basis ?? ''} | ${f.points} | ${f.title} | ${f.count ?? f.urls?.length ?? ''} |`);
   if (!r.findings.length) lines.push('| — | | | | | | | No finding | |');

@@ -148,7 +148,7 @@ test('seo-history CLI: add two runs, list, compare, recurring', () => {
   assert.equal(index.runs.length, 2);
   assert.equal(index.site, 'x.test');
   const list = execFileSync(node, [cli, 'list', '--dir', hist], { encoding: 'utf8' });
-  assert.match(list, /\| after \| v4 \| \d+\/100 \| [+-]\d+ \|/);
+  assert.match(list, /\| after \| v5 \| \d+\/100 \| [+-]\d+ \|/);
   const cmp = execFileSync(node, [cli, 'compare', '--dir', hist], { encoding: 'utf8' });
   assert.match(cmp, /New: 1 · Resolved: 1 · Still open: 0/);
   assert.match(cmp, /Pages added: 1/);

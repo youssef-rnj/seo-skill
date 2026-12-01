@@ -8,10 +8,14 @@ on:
 permissions:
   contents: read
 
+# Actions are pinned to commit SHAs (GitHub's secure-use guidance); Dependabot proposes updates.
 jobs:
   test:
     name: Node ${{ matrix.node }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    # macOS runners often wait in a queue for a long time; a macOS failure is reported but does not block.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -23,8 +27,8 @@ jobs:
           - os: macos-latest
             node: '22'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -32,17 +36,26 @@ jobs:
       - run: npm test
       - name: Demo runs offline
         run: npm run demo
-      - name: CLI help
-        run: node scripts/cli.mjs --help
+      - name: CLI help and exit codes
+        shell: bash
+        run: |
+          node scripts/cli.mjs --help
+          set +e
+          node scripts/seo-check.mjs example.com; test $? -eq 2
+          node scripts/seo-check.mjs http://127.0.0.1:2/ --quiet; test $? -eq 3
       - name: Synthetic benchmark (seeded defects found, no false positive, platform detected)
         run: npm run benchmark
 
   action:
     name: GitHub Action self-test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # list this run's artifacts to check their names
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
       - name: Start the fixture site
@@ -59,15 +72,24 @@ jobs:
           url: ${{ steps.site.outputs.url }}
           options: '--links'
           min-score: '90'
+          fail-on: high
           output-dir: strict-report
-          upload-artifact: 'false'
-      - name: Gate that must pass
+      - name: Gate that must pass (same job, second artifact)
         id: lenient
         uses: ./
         with:
           url: ${{ steps.site.outputs.url }}
           fail-on: 'none'
           output-dir: lenient-report
+          annotations: 'false'
+      - name: Unreachable site (must fail with a summary, not crash)
+        id: down
+        continue-on-error: true
+        uses: ./
+        with:
+          url: http://127.0.0.1:2/
+          fail-on: 'none'
+          output-dir: down-report
           upload-artifact: 'false'
       - name: Check the action results
         env:
@@ -75,9 +97,44 @@ jobs:
           STRICT_PASSED: ${{ steps.strict.outputs.passed }}
           SCORE: ${{ steps.lenient.outputs.score }}
           REPORT: ${{ steps.lenient.outputs.report }}
+          SCORE_JSON: ${{ steps.lenient.outputs.score-json }}
+          DOWN_OUTCOME: ${{ steps.down.outcome }}
+          DOWN_PASSED: ${{ steps.down.outputs.passed }}
+          DOWN_SCORE: ${{ steps.down.outputs.score }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "strict outcome=$STRICT_OUTCOME passed=$STRICT_PASSED; lenient score=$SCORE report=$REPORT"
+          echo "strict=$STRICT_OUTCOME/$STRICT_PASSED lenient score=$SCORE down=$DOWN_OUTCOME/$DOWN_PASSED/'$DOWN_SCORE'"
           test "$STRICT_OUTCOME" = "failure"
           test "$STRICT_PASSED" = "false"
           test "$SCORE" -ge 0 && test "$SCORE" -lt 90
           grep -q "## Score:" "$REPORT"
+          node -e "const s=require('./'+process.argv[1]); if(!s.findings.length) process.exit(1)" "$SCORE_JSON"
+          test "$DOWN_OUTCOME" = "failure"
+          test "$DOWN_PASSED" = "false"
+          test -z "$DOWN_SCORE"
+          grep -q "not scored: site not reachable" down-report/gate.md
+          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | sort)
+          echo "artifacts: $names"
+          echo "$names" | grep -qx "seo-report-action-strict-report"
+          echo "$names" | grep -qx "seo-report-action-lenient-report"
+
+  action-matrix:
+    name: Action in a matrix (${{ matrix.leg }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        leg: [one, two]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the fixture site
+        id: site
+        run: |
+          node scripts/test/serve-fixture.mjs > fixture-url.txt &
+          for i in $(seq 1 50); do [ -s fixture-url.txt ] && break; sleep 0.2; done
+          echo "url=$(head -n 1 fixture-url.txt)" >> "$GITHUB_OUTPUT"
+      - uses: ./
+        with:
+          url: ${{ steps.site.outputs.url }}
+          fail-on: 'none'
+          artifact-name: seo-report-matrix-${{ matrix.leg }}

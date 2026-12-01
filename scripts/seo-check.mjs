@@ -18,7 +18,9 @@
 //   --json              print the evidence JSON instead of text
 //   --out FILE          also write the evidence JSON to FILE
 //   --save-html DIR     save every HTML page received (file names = SHA-256 of the body)
-// Read-only: GET and HEAD requests only, one at a time per host. Exit code 1 if any check fails, 2 on usage error.
+//   --quiet             no progress messages on stderr
+// Read-only: GET and HEAD requests only, one at a time per host.
+// Exit codes: 0 = no failing check, 1 = some checks fail, 2 = usage error, 3 = site unreachable or unexpected error.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,20 +34,39 @@ import { nearDuplicates, responsiveDuplicates } from './lib/dupes.mjs';
 import { detectLanguage, hreflangIssues, siteLanguages } from './lib/i18n.mjs';
 import { detectTech, clientOnly } from './lib/tech.mjs';
 import { checkExternalLinks } from './lib/links.mjs';
+import { parseArgs, parseSiteUrl, handleErrors, UsageError } from './lib/args.mjs';
 
+const USAGE = 'Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--external] [--external-limit N] [--ai-bots] [--sample N] [--facts FILE] [--redirect-map FILE] [--limit N] [--delay MS] [--json] [--out FILE] [--save-html DIR] [--quiet]';
+const onError = handleErrors('seo-check', USAGE);
 const args = process.argv.slice(2);
-const flag = (f) => args.includes(f);
-const opt = (f, fallback) => {
-  const i = args.indexOf(f);
-  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : fallback;
-};
-const VALUE_FLAGS = ['--limit', '--sample', '--facts', '--out', '--save-html', '--external-limit', '--redirect-map', '--delay'];
-setDelay(opt('--delay', 0));
-const LIMIT = Number(opt('--limit', 50)) || 50;
-const SAMPLE = Number(opt('--sample', 5)) || 5;
-const EXTERNAL_LIMIT = Number(opt('--external-limit', 100)) || 100;
-// URLs are normalised once (https://example.com → https://example.com/) so the same page is never checked twice
-// or compared with its own canonical as if it were another URL.
+let parsed;
+let inputs;
+try {
+  parsed = parseArgs(args, {
+    '--hosts': { type: 'flag' },
+    '--links': { type: 'flag' },
+    '--external': { type: 'flag' },
+    '--ai-bots': { type: 'flag' },
+    '--json': { type: 'flag' },
+    '--quiet': { type: 'flag' },
+    '--limit': { type: 'int', min: 1, max: 50000 },
+    '--sample': { type: 'int', min: 1, max: 100 },
+    '--external-limit': { type: 'int', min: 1, max: 10000 },
+    '--delay': { type: 'int', min: 0, max: 60000 },
+    '--facts': { type: 'file' },
+    '--redirect-map': { type: 'file' },
+    '--out': { type: 'string' },
+    '--save-html': { type: 'string' },
+  });
+  // URLs are normalised once (https://example.com → https://example.com/) so the same page is never checked
+  // twice or compared with its own canonical as if it were another URL.
+  inputs = parsed.positionals.map(parseSiteUrl);
+  if (!inputs.length) throw new UsageError('give at least one URL to audit');
+} catch (e) {
+  onError(e);
+}
+const flag = (f) => parsed.has(f);
+const opt = (f, fallback) => parsed.get(f, fallback);
 const normalize = (u) => {
   try {
     return new URL(u).href;
@@ -53,11 +74,14 @@ const normalize = (u) => {
     return u;
   }
 };
-const inputs = args.filter((a, i) => /^https?:\/\//i.test(a) && !VALUE_FLAGS.includes(args[i - 1])).map(normalize);
-if (!inputs.length) {
-  console.error('Usage: node scripts/seo-check.mjs <url> [url…] [--hosts] [--links] [--external] [--external-limit N] [--ai-bots] [--sample N] [--facts FILE] [--redirect-map FILE] [--limit N] [--delay MS] [--json] [--out FILE] [--save-html DIR]');
-  process.exit(2);
-}
+setDelay(opt('--delay', 0));
+const LIMIT = opt('--limit', 50);
+const SAMPLE = opt('--sample', 5);
+const EXTERNAL_LIMIT = opt('--external-limit', 100);
+// Progress on stderr (stdout stays clean for --json). One line per phase; pages counted every 10 in logs.
+const progress = (msg) => {
+  if (!flag('--quiet')) console.error(`seo-check: ${msg}`);
+};
 
 const results = []; // { check, url, result: pass|fail|info, confidence: high|medium, detail, data?, observedAt }
 const add = (check, url, result, detail, extra = {}) =>
@@ -113,7 +137,8 @@ async function sitemapUrls(url, depth = 0, { quiet = false } = {}) {
   const notes = lastmodNotes(sm.entries);
   if (notes.length) add('sitemap-lastmod', url, 'info', notes.join('; '));
   sitemapEntries.push(...sm.entries);
-  return sm.entries.map((e) => normalize(e.loc));
+  // Entries that are not absolute http(s) URLs are reported above (sm.problems) and not fetched.
+  return sm.entries.map((e) => normalize(e.loc)).filter((u) => /^https?:\/\/[^\s]+$/i.test(u));
 }
 
 // ---------- page checks ----------
@@ -125,7 +150,7 @@ async function checkPage(url, { important = false, inSitemap = false } = {}) {
   const t = await trace(url);
   const chain = chainText(t);
   if (t.error || t.loop || t.tooLong) {
-    add('status', url, 'fail', t.error || (t.loop ? `redirect loop: ${chain}` : `more than 10 redirects: ${chain}`), { data: { important } });
+    add('status', url, 'fail', t.error || (t.loop ? `redirect loop: ${chain}` : `more than 10 redirects: ${chain}`), { data: { important, home: new URL(url).pathname === '/' } });
     return;
   }
   const f = t.final;
@@ -133,7 +158,7 @@ async function checkPage(url, { important = false, inSitemap = false } = {}) {
   const redirects = t.hops.length - 1;
   if (f.status === 429) {
     // Rate limited even after retries: nothing is known about the page. Never reported as broken.
-    add('status', url, 'info', `not verified: 429 Too Many Requests after retries (${chain}); rerun later or with --delay 2000`, { data: { important, rateLimited: true } });
+    add('status', url, 'info', `not verified: 429 Too Many Requests after retries (${chain}); rerun later or with --delay 2000`, { data: { important, rateLimited: true, notVerified: true } });
     pageInfo.set(url, { url, finalUrl: f.url, status: 429 });
     return;
   }
@@ -167,7 +192,7 @@ async function checkPage(url, { important = false, inSitemap = false } = {}) {
   const xrt = f.headers.get('x-robots-tag') || '';
   const dir = snippetDirectives([...p.robotsMeta, xrt]);
   const headerCanonical = linkHeaderCanonical(f.headers, f.url);
-  const canonicalAbs = p.canonical ? new URL(p.canonical, f.url).href : headerCanonical;
+  const canonicalAbs = p.canonical ? p.canonicalAbs : headerCanonical;
   const textLang = detectLanguage(text);
   pages.push({ url: f.url, important, ...p, fullText, mainText: text, noindex: dir.noindex, canonicalAbs, body: f.body, headers: f.headers });
   pageInfo.set(url, { url: f.url, finalUrl: f.url, status: f.status, noindex: dir.noindex, canonical: canonicalAbs, lang: p.lang, hreflang: p.hreflang, textLang });
@@ -182,7 +207,8 @@ async function checkPage(url, { important = false, inSitemap = false } = {}) {
 
   // Canonical: missing, several different values (HTML tags or Link header), or not the final URL.
   const allCanonicals = [...new Set([...p.canonicals, ...(headerCanonical ? [headerCanonical] : [])])];
-  if (!allCanonicals.length) add('canonical', f.url, 'fail', 'missing', { data: { important } });
+  if (p.canonical && !p.canonicalAbs) add('canonical', f.url, 'fail', `canonical is not a valid URL: href="${p.canonical.slice(0, 120)}" (ignored by search engines)`, { data: { important, invalid: true } });
+  else if (!allCanonicals.length) add('canonical', f.url, 'fail', 'missing', { data: { important } });
   else if (allCanonicals.length > 1) add('canonical', f.url, 'fail', `conflicting canonical URLs: ${allCanonicals.join(' , ')} (search engines may ignore all of them)`, { data: { important, conflict: true } });
   else {
     const abs = allCanonicals[0];
@@ -277,15 +303,41 @@ const origin = first.origin;
 setAuditedOrigin(origin);
 let targets = inputs;
 
+// A site that cannot be reached at all (DNS, connection refused, TLS, timeout) is not audited: every later
+// check would report the outage as site defects. The evidence records the failure and the exit code is 3.
+{
+  const home = await trace(first.href);
+  if (!home.final && !home.loop && !home.tooLong) {
+    const detail = `site not reachable: ${home.error}`;
+    add('status', first.href, 'fail', detail, { data: { important: true, home: true, unreachable: true } });
+    const evidence = { tool: `seo-check ${TOOL_VERSION}`, rubric: RUBRIC_VERSION, node: process.version, userAgent: DEFAULT_UA, options: args.filter((a) => a.startsWith('--')), target: inputs, startedAt, finishedAt: new Date().toISOString(), counts: { pass: 0, fail: 1, info: 0 }, unreachable: true, rateLimited: rateLimitedCount(), pages: evidencePages, results };
+    if (opt('--out')) writeFileSync(opt('--out'), JSON.stringify(evidence, null, 2));
+    if (flag('--json')) console.log(JSON.stringify(evidence, null, 2));
+    console.error(`seo-check: ${first.href} could not be reached (${home.error}). No audit was possible; check the URL, DNS, firewall or VPN, then retry.`);
+    process.exit(3);
+  }
+}
+
+progress(`auditing ${first.href} (read-only)`);
 const robotsTrace = await trace(`${origin}/robots.txt`);
+const robotsStatus = robotsTrace.final?.status;
 let robots = { groups: [], sitemaps: [] };
-if (robotsTrace.final?.status === 200) {
+// Whether the crawl rules are known. Google: 4xx (except 429) = no robots.txt, crawling allowed; 5xx or
+// unreachable = treated as "disallow all" for a while. When the rules are unknown, crawler checks are "not verified".
+let robotsKnown = true;
+if (robotsStatus === 200) {
   freeze(`${origin}/robots.txt`, robotsTrace.final);
   robots = parseRobots(robotsTrace.final.body);
   add('robots.txt', `${origin}/robots.txt`, 'pass', `${robots.groups.length} groups, ${robots.sitemaps.length} Sitemap line(s)`);
   if (!robots.sitemaps.length) add('robots.txt', `${origin}/robots.txt`, 'info', 'no Sitemap: line');
+} else if (robotsStatus === 429) {
+  robotsKnown = false;
+  add('robots.txt', `${origin}/robots.txt`, 'info', 'not verified: 429 Too Many Requests after retries', { data: { notVerified: true } });
+} else if (robotsStatus >= 400 && robotsStatus < 500) {
+  add('robots.txt', `${origin}/robots.txt`, 'info', `status ${robotsStatus}: Google treats a 4xx robots.txt as no robots.txt (every URL may be crawled)${[401, 403].includes(robotsStatus) ? '; a 401/403 can also mean bot protection refuses this user agent' : ''}`);
 } else {
-  add('robots.txt', `${origin}/robots.txt`, robotsTrace.final?.status === 404 ? 'info' : 'fail', `status ${robotsTrace.final?.status ?? robotsTrace.error}${robotsTrace.final?.status >= 500 ? ' (Google treats a 5xx robots.txt as "disallow all" until it recovers)' : ''}`);
+  robotsKnown = false;
+  add('robots.txt', `${origin}/robots.txt`, 'fail', robotsStatus ? `status ${robotsStatus}${robotsStatus >= 500 ? ' (Google treats a 5xx robots.txt as "disallow all" until it recovers)' : ''}` : `not reachable: ${robotsTrace.error ?? (robotsTrace.loop ? 'redirect loop' : 'too many redirects')}`);
 }
 
 let importantSet = new Set(inputs.map((u) => new URL(u).href));
@@ -332,10 +384,13 @@ if (inputs.length === 1 && (first.pathname === '/' || first.pathname === '')) {
   importantSet = new Set(targets);
 }
 
+progress(`checking ${targets.length} page(s)${sitemapSet.size ? ' from the sitemap' : ''}`);
+let done = 0;
 for (const url of targets) {
+  if (++done % 10 === 0 || done === targets.length) progress(`pages ${done}/${targets.length}`);
   await checkPage(url, { important: importantSet.has(url), inSitemap: sitemapSet.has(url) });
   const u = new URL(url);
-  for (const agent of ['*', 'Googlebot']) {
+  for (const agent of robotsKnown ? ['*', 'Googlebot'] : []) {
     if (!robotsAllows(robots, agent, u.pathname + u.search)) add('robots-blocked', url, 'fail', `disallowed for ${agent}`, { data: { important: importantSet.has(url) } });
   }
 }
@@ -347,10 +402,11 @@ for (const c of CRAWLERS) {
     const u = new URL(url);
     return !robotsAllows(robots, c.token, u.pathname + u.search);
   });
-  robotsGrid[c.token] = { purpose: c.purpose, blocked: blocked.length, of: targets.length };
+  robotsGrid[c.token] = robotsKnown ? { purpose: c.purpose, blocked: blocked.length, of: targets.length } : { purpose: c.purpose, unknown: true };
   const detail = `${c.purpose}: ${blocked.length ? `${blocked.length} of ${targets.length} URLs disallowed, e.g. ${blocked[0]}` : `all ${targets.length} URLs allowed`}`;
   // Only search crawlers can fail: training crawlers are the owner's decision, user-triggered fetchers may ignore robots.txt.
-  add('ai-robots', `${origin}/robots.txt#${c.token}`, c.purpose === 'search' && blocked.length ? 'fail' : 'info', `${c.token} ${detail}`, { data: { token: c.token, purpose: c.purpose, blocked: blocked.length, of: targets.length } });
+  if (!robotsKnown) add('ai-robots', `${origin}/robots.txt#${c.token}`, 'info', `${c.token}: not verified (robots.txt unavailable, rules unknown)`, { data: { token: c.token, purpose: c.purpose, notVerified: true } });
+  else add('ai-robots', `${origin}/robots.txt#${c.token}`, c.purpose === 'search' && blocked.length ? 'fail' : 'info', `${c.token} ${detail}`, { data: { token: c.token, purpose: c.purpose, blocked: blocked.length, of: targets.length } });
 }
 
 // Scripts and stylesheets of the site blocked for Googlebot: Google cannot render the pages as users see them.
@@ -365,6 +421,7 @@ for (const c of CRAWLERS) {
   else if (resources.size) add('robots-resources', origin, 'pass', `${resources.size} same-site scripts/stylesheets allowed for Googlebot`);
 }
 
+progress('cross-page checks: canonical targets, hreflang, duplicates, pagination');
 // Canonical targets: a canonical that points to another URL must point to a live, indexable, self-canonical page.
 {
   const toCheck = new Map();
@@ -381,7 +438,7 @@ for (const c of CRAWLERS) {
       if (f?.status === 200 && /html/i.test(f.type)) {
         const q = parseHtml(f.body, f.url);
         info.noindex = snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex;
-        info.canonical = q.canonical ? new URL(q.canonical, f.url).href : null;
+        info.canonical = q.canonicalAbs;
       }
     }
     if (info.status === 429) continue; // rate limited: unknown, not a problem
@@ -400,7 +457,7 @@ for (const c of CRAWLERS) {
     if (f?.status === 200 && /html/i.test(f.type)) {
       freeze(u, f);
       const q = parseHtml(f.body, f.url);
-      Object.assign(info, { noindex: snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex, canonical: q.canonical ? new URL(q.canonical, f.url).href : null, lang: q.lang, hreflang: q.hreflang });
+      Object.assign(info, { noindex: snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex, canonical: q.canonicalAbs, lang: q.lang, hreflang: q.hreflang });
     }
     pageInfo.set(u, info);
   }
@@ -453,7 +510,7 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
       if (f?.status === 200 && /html/i.test(f.type)) {
         freeze(u, f);
         const q = parseHtml(f.body, f.url);
-        info.canonical = q.canonical ? new URL(q.canonical, f.url).href : null;
+        info.canonical = q.canonicalAbs;
         info.noindex = snippetDirectives([...q.robotsMeta, f.headers.get('x-robots-tag') || '']).noindex;
       }
     }
@@ -469,7 +526,8 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
   const probe = `${origin}/seo-check-missing-${Date.now().toString(36)}`;
   const t = await trace(probe);
   const status = t.final?.status;
-  if (status === 429) add('soft-404', probe, 'info', `not verified: 429 Too Many Requests (${chainText(t)})`);
+  if (status === 429) add('soft-404', probe, 'info', `not verified: 429 Too Many Requests (${chainText(t)})`, { data: { notVerified: true } });
+  else if (!t.final && !t.loop && !t.tooLong) add('soft-404', probe, 'info', `not verified: ${t.error}`, { data: { notVerified: true } });
   else add('soft-404', probe, status === 404 || status === 410 ? 'pass' : 'fail', `${chainText(t) || t.error}${status === 200 ? ' — a missing page answers 200 (soft 404)' : ''}`);
 }
 
@@ -484,6 +542,7 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
 }
 
 if (flag('--hosts')) {
+  progress('host variants (http, www)');
   const host = first.host.replace(/^www\./, '');
   const variants = [`http://${host}/`, `http://www.${host}/`, `https://${host}/`, `https://www.${host}/`];
   // Where the canonical home really ends (a multilingual site may send / to /fr/ or /nl): every variant must
@@ -505,6 +564,7 @@ if (flag('--hosts')) {
 }
 
 if (flag('--links')) {
+  progress('internal links');
   const linkSources = new Map();
   for (const p of pages)
     for (const h of p.hrefs) {
@@ -524,6 +584,7 @@ if (flag('--links')) {
 }
 
 if (flag('--external')) {
+  progress('external links');
   const ext = new Map();
   for (const p of pages)
     for (const h of p.hrefs) {
@@ -570,6 +631,7 @@ if (mapFile) {
 
 let aiAccess = null;
 if (flag('--ai-bots')) {
+  progress('crawler user agents (--ai-bots)');
   aiAccess = {};
   const sample = targets.slice(0, SAMPLE);
   const browser = {};
@@ -659,4 +721,6 @@ else {
   console.log(`\n${summary.counts.pass} pass, ${summary.counts.fail} fail, ${summary.counts.info} info · ${startedAt} → ${summary.finishedAt}`);
   console.log('FAIL? = medium confidence (probable). Automated checks only: rendering, Core Web Vitals and indexing need seo-render.mjs and external tools (references/validation.md).');
 }
-process.exit(summary.counts.fail ? 1 : 0);
+// exitCode instead of process.exit(): forcing an exit while fetch keep-alive sockets close can trip a libuv
+// assertion on Windows (UV_HANDLE_CLOSING, exit 0xC0000409). Node exits by itself once the sockets are idle.
+process.exitCode = summary.counts.fail ? 1 : 0;

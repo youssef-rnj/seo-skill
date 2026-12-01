@@ -14,7 +14,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { basename, join } from 'node:path';
 import { sha256 } from './lib/http.mjs';
 import { score as computeScore } from './lib/rubric.mjs';
-import { compareFindings, compareUrls, recurringFindings, findingsMarkdown, urlsMarkdown } from './lib/history.mjs';
+import { compareFindings, compareUrls, recurringFindings, findingsMarkdown, urlsMarkdown, fmtScore, scoreDelta } from './lib/history.mjs';
+import { handleErrors } from './lib/args.mjs';
+
+handleErrors('seo-history', 'Usage: node scripts/seo-history.mjs add|list|compare|recurring …'); // unexpected errors: message and exit code 3
 
 const [cmd, ...args] = process.argv.slice(2);
 const opt = (f, fallback) => {
@@ -88,7 +91,7 @@ if (cmd === 'add') {
   });
   index.runs.sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)));
   writeFileSync(indexFile, JSON.stringify(index, null, 2));
-  console.log(`Added run ${id}${opt('--label') ? ` (${opt('--label')})` : ''}: ${sc.total}/100 rubric ${sc.rubric}, ${sc.findings.length} finding(s). History: ${index.runs.length} run(s) in ${dir}`);
+  console.log(`Added run ${id}${opt('--label') ? ` (${opt('--label')})` : ''}: ${fmtScore(sc.total)} rubric ${sc.rubric}, ${sc.findings.length} finding(s). History: ${index.runs.length} run(s) in ${dir}`);
 } else if (cmd === 'list') {
   const index = loadIndex();
   if (!index.runs.length) {
@@ -99,8 +102,8 @@ if (cmd === 'add') {
   console.log('| Run | Label | Rubric | Score | Change | Findings | Pages |\n|---|---|---|---|---|---|---|');
   index.runs.forEach((r, i) => {
     const prev = index.runs[i - 1];
-    const delta = prev && prev.rubric === r.rubric ? `${r.total - prev.total >= 0 ? '+' : ''}${r.total - prev.total}` : prev ? 'not comparable (rubric)' : '';
-    console.log(`| ${r.id} | ${r.label ?? ''} | ${r.rubric} | ${r.total}/100 | ${delta} | ${r.findings.length} | ${r.pages} |`);
+    const delta = prev && prev.rubric === r.rubric ? scoreDelta(prev.total, r.total) : prev ? 'not comparable (rubric)' : '';
+    console.log(`| ${r.id} | ${r.label ?? ''} | ${r.rubric} | ${fmtScore(r.total)} | ${delta} | ${r.findings.length} | ${r.pages} |`);
   });
 } else if (cmd === 'compare') {
   const index = loadIndex();
@@ -109,8 +112,7 @@ if (cmd === 'add') {
   const L = [`# Compare runs — ${index.site}`, '', `- From: ${from.id}${from.label ? ` (${from.label})` : ''} · ${from.check.tool} · rubric ${from.score.rubric}`, `- To: ${to.id}${to.label ? ` (${to.label})` : ''} · ${to.check.tool} · rubric ${to.score.rubric}`, ''];
   L.push('## Score', '');
   if (from.score.rubric === to.score.rubric) {
-    const d = to.score.total - from.score.total;
-    L.push(`${from.score.total}/100 → ${to.score.total}/100 (${d >= 0 ? '+' : ''}${d})`, '');
+    L.push(`${fmtScore(from.score.total)} → ${fmtScore(to.score.total)} (${scoreDelta(from.score.total, to.score.total)})`, '');
   } else L.push(`Not comparable: rubric ${from.score.rubric} → ${to.score.rubric}. Re-score the older evidence with the current seo-score.mjs.`, '');
   L.push('## Findings', '', ...findingsMarkdown(compareFindings(from.score, to.score)));
   L.push('## URLs', '', ...urlsMarkdown(compareUrls(from.check, to.check)));

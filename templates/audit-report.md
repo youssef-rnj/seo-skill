@@ -1,7 +1,7 @@
 # SEO audit — [site]
 
 - Passes: before [YYYY-MM-DD HH:MM tz] · after [YYYY-MM-DD HH:MM tz, or "single pass"]
-- Versions: seo-check [x.y.z] · seo-render [x.y.z / not run] · rubric v4 · Lighthouse [version / not run]
+- Versions: seo-check [x.y.z] · seo-render [x.y.z / not run] · rubric v5 · Lighthouse [version / not run]
 - Platform: [tech line, e.g. Next.js App Router, nginx] · Languages: [languages line]
 - Measurement profile: [Lighthouse mobile default, N runs, median] · field data (CrUX): [yes / unavailable / not run]
 - Scope: [N sitemap URLs checked of M; render pass on: list; code read: yes/no, commit]
@@ -15,7 +15,7 @@ The score is an internal audit metric, not a Google score; it does not predict r
 
 | | Before | After | Change |
 |---|---|---|---|
-| Score (rubric v4) | [NN/100] | [NN/100] | [+N] |
+| Score (rubric v5) | [NN/100] | [NN/100] | [+N] |
 
 [If a critical flag caps the score: "Capped at 49 because: …". If the rubric differs between passes:
 "Not comparable: before re-scored with v4" or "not comparable".]

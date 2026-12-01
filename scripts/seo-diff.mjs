@@ -10,17 +10,20 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from './lib/http.mjs';
-import { compareFindings, compareUrls, findingsMarkdown, urlsMarkdown } from './lib/history.mjs';
+import { compareFindings, compareUrls, findingsMarkdown, urlsMarkdown, fmtScore, scoreDelta } from './lib/history.mjs';
+import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
-const args = process.argv.slice(2);
-const opt = (f) => {
-  const i = args.indexOf(f);
-  return i >= 0 ? args[i + 1] : undefined;
-};
-if (!opt('--before') || !opt('--after')) {
-  console.error('Usage: node scripts/seo-diff.mjs --before check1.json --after check2.json [--before-score s1.json --after-score s2.json] [--before-render r1.json --after-render r2.json] [--before-citations c1.json --after-citations c2.json] [--out report.md]');
-  process.exit(2);
+const USAGE = 'Usage: node scripts/seo-diff.mjs --before check1.json --after check2.json [--before-score s1.json --after-score s2.json] [--before-render r1.json --after-render r2.json] [--before-citations c1.json --after-citations c2.json] [--out report.md]';
+const onError = handleErrors('seo-diff', USAGE);
+let parsed;
+try {
+  const file = { type: 'file' };
+  parsed = parseArgs(process.argv.slice(2), { '--before': file, '--after': file, '--before-score': file, '--after-score': file, '--before-render': file, '--after-render': file, '--before-citations': file, '--after-citations': file, '--out': { type: 'string' } });
+  if (!parsed.has('--before') || !parsed.has('--after')) throw new UsageError('--before and --after are required');
+} catch (e) {
+  onError(e);
 }
+const opt = (f) => parsed.get(f);
 const files = [];
 const load = (flag) => {
   const f = opt(flag);
@@ -50,8 +53,7 @@ L.push('- Every number below is measured by the scripts unless marked "judged".'
 L.push('## Score', '');
 if (sb && sa) {
   if (sb.rubric === sa.rubric) {
-    const d = sa.total - sb.total;
-    L.push(`| Before | After | Change |`, '|---|---|---|', `| ${sb.total}/100 | ${sa.total}/100 | ${d >= 0 ? '+' : ''}${d} |`, '');
+    L.push(`| Before | After | Change |`, '|---|---|---|', `| ${fmtScore(sb.total)} | ${fmtScore(sa.total)} | ${scoreDelta(sb.total, sa.total)} |`, '');
     L.push('| Category | Before | After |', '|---|---|---|');
     for (const c of sa.categories) {
       const b = sb.categories.find((x) => x.key === c.key);
@@ -120,7 +122,7 @@ if (before.robotsGrid || after.robotsGrid) {
   for (const t of tokens) {
     const b = before.robotsGrid?.[t];
     const a = after.robotsGrid?.[t];
-    L.push(`| ${t} | ${(a ?? b).purpose} | ${b ? `${b.blocked}/${b.of}` : 'not run'} → ${a ? `${a.blocked}/${a.of}` : 'not run'} | ${access(before, t)} → ${access(after, t)} |`);
+    L.push(`| ${t} | ${(a ?? b).purpose} | ${b ? (b.unknown ? 'unknown' : `${b.blocked}/${b.of}`) : 'not run'} → ${a ? (a.unknown ? 'unknown' : `${a.blocked}/${a.of}`) : 'not run'} | ${access(before, t)} → ${access(after, t)} |`);
   }
   L.push('', 'Server test uses user-agent strings only; firewalls that verify IP ranges may treat the real crawlers differently.', '');
 }
