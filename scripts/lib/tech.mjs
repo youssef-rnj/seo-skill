@@ -83,5 +83,10 @@ export function detectTech(html = '', headers = {}, generator) {
 export function clientOnly(html = '') {
   const body = html.match(/<body\b[\s\S]*?<\/body>/i)?.[0] ?? '';
   const text = body.replace(/<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<noscript\b[\s\S]*?<\/noscript>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  return text.split(' ').filter((w) => /\p{L}{2,}/u.test(w)).length < 30 && /<script\b[^>]*\bsrc=/i.test(html);
+  const fewWords = text.split(' ').filter((w) => /\p{L}{2,}/u.test(w)).length < 30;
+  // A short page is not enough (thank-you pages are short): require an empty app mount point or a
+  // "please enable JavaScript" message, the usual shape of a client-rendered shell.
+  const emptyMount = /<(div|main|section)\b[^>]*\bid\s*=\s*["']?(root|app|__next|__nuxt|svelte|main-app)["']?[^>]*>\s*<\/\1>|<app-root\b[^>]*>\s*<\/app-root>/i.test(html);
+  const enableJs = /<noscript\b[^>]*>[^<]{0,200}(enable|activer|activez|activeer|aktivier|attiva|habilit)[^<]{0,80}javascript/i.test(html);
+  return fewWords && /<script\b[^>]*\bsrc=/i.test(html) && (emptyMount || enableJs);
 }

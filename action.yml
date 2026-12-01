@@ -1,0 +1,117 @@
+name: 'seo-skill audit'
+description: 'Evidence-based SEO and AI-search checks on a live URL, with a reproducible score and a pass/fail gate. Read-only.'
+author: 'youssef-rnj'
+branding:
+  icon: 'search'
+  color: 'green'
+
+inputs:
+  url:
+    description: 'URL to audit. A root URL (https://example.com/) also checks the sitemap URLs.'
+    required: true
+  options:
+    description: 'Extra seo-check options, e.g. "--hosts --links --external --ai-bots". See references/validation.md.'
+    required: false
+    default: '--links'
+  limit:
+    description: 'Maximum number of sitemap URLs checked.'
+    required: false
+    default: '50'
+  fail-on:
+    description: 'none | critical | high | new | regression (new and regression need baseline-score).'
+    required: false
+    default: 'critical'
+  min-score:
+    description: 'Fail when the score is below this number (empty = no minimum).'
+    required: false
+    default: ''
+  baseline-score:
+    description: 'Path to a previous score.json (seo-score output) to compare with.'
+    required: false
+    default: ''
+  output-dir:
+    description: 'Folder for the evidence, score and report files.'
+    required: false
+    default: 'seo-report'
+  upload-artifact:
+    description: 'Upload the output folder as a workflow artifact (true/false).'
+    required: false
+    default: 'true'
+
+outputs:
+  score:
+    description: 'Score out of 100 (internal audit metric, rubric in references/audit-scoring.md).'
+    value: ${{ steps.score.outputs.score }}
+  passed:
+    description: '"true" when the gate passed.'
+    value: ${{ steps.gate.outputs.passed }}
+  report:
+    description: 'Path to the Markdown report.'
+    value: ${{ steps.score.outputs.report }}
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    # Inputs are passed through environment variables, never pasted into the script (no injection).
+    - id: check
+      shell: bash
+      env:
+        SEO_URL: ${{ inputs.url }}
+        SEO_OPTIONS: ${{ inputs.options }}
+        SEO_LIMIT: ${{ inputs.limit }}
+        SEO_OUT: ${{ inputs.output-dir }}
+      run: |
+        mkdir -p "$SEO_OUT"
+        set +e
+        # shellcheck disable=SC2086 # options are split into separate flags on purpose
+        node "$GITHUB_ACTION_PATH/scripts/seo-check.mjs" "$SEO_URL" $SEO_OPTIONS --limit "$SEO_LIMIT" --out "$SEO_OUT/check.json" > "$SEO_OUT/check.txt"
+        code=$?
+        set -e
+        # Exit code 1 only means some checks failed: the gate decides. 2 is a usage or tool error.
+        if [ "$code" -ge 2 ]; then cat "$SEO_OUT/check.txt"; echo "::error::seo-check failed with exit code $code"; exit "$code"; fi
+        tail -n 3 "$SEO_OUT/check.txt"
+
+    - id: score
+      shell: bash
+      env:
+        SEO_OUT: ${{ inputs.output-dir }}
+      run: |
+        node "$GITHUB_ACTION_PATH/scripts/seo-score.mjs" --check "$SEO_OUT/check.json" --out "$SEO_OUT/score.json" --md > "$SEO_OUT/report.md"
+        echo "score=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).total)" "$SEO_OUT/score.json")" >> "$GITHUB_OUTPUT"
+        echo "report=$SEO_OUT/report.md" >> "$GITHUB_OUTPUT"
+
+    - id: gate
+      shell: bash
+      env:
+        SEO_OUT: ${{ inputs.output-dir }}
+        SEO_FAIL_ON: ${{ inputs.fail-on }}
+        SEO_MIN: ${{ inputs.min-score }}
+        SEO_BASELINE: ${{ inputs.baseline-score }}
+      run: |
+        args=(--score "$SEO_OUT/score.json" --fail-on "$SEO_FAIL_ON")
+        if [ -n "$SEO_MIN" ]; then args+=(--min-score "$SEO_MIN"); fi
+        if [ -n "$SEO_BASELINE" ]; then args+=(--baseline "$SEO_BASELINE"); fi
+        set +e
+        node "$GITHUB_ACTION_PATH/scripts/seo-gate.mjs" "${args[@]}" > "$SEO_OUT/gate.md"
+        code=$?
+        set -e
+        if [ "$code" -eq 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; else echo "passed=false" >> "$GITHUB_OUTPUT"; fi
+        echo "$code" > "$SEO_OUT/gate-exit-code"
+
+    - if: always() && inputs.upload-artifact == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: seo-report-${{ github.job }}-${{ strategy.job-index || '0' }}
+        path: ${{ inputs.output-dir }}
+        if-no-files-found: warn
+
+    - shell: bash
+      env:
+        SEO_OUT: ${{ inputs.output-dir }}
+      run: |
+        code=$(cat "$SEO_OUT/gate-exit-code")
+        if [ "$code" -ne 0 ]; then echo "::error::SEO gate failed (see the job summary)"; exit "$code"; fi

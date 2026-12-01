@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: ['18', '20', '22', '24']
+        include:
+          - os: windows-latest
+            node: '22'
+          - os: macos-latest
+            node: '22'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Demo runs offline
+        run: npm run demo
+      - name: CLI help
+        run: node scripts/cli.mjs --help
+
+  action:
+    name: GitHub Action self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start the fixture site
+        id: site
+        run: |
+          node scripts/test/serve-fixture.mjs > fixture-url.txt &
+          for i in $(seq 1 50); do [ -s fixture-url.txt ] && break; sleep 0.2; done
+          echo "url=$(head -n 1 fixture-url.txt)" >> "$GITHUB_OUTPUT"
+      - name: Gate that must fail (the fixture site has known defects)
+        id: strict
+        continue-on-error: true
+        uses: ./
+        with:
+          url: ${{ steps.site.outputs.url }}
+          options: '--links'
+          min-score: '90'
+          output-dir: strict-report
+          upload-artifact: 'false'
+      - name: Gate that must pass
+        id: lenient
+        uses: ./
+        with:
+          url: ${{ steps.site.outputs.url }}
+          fail-on: 'none'
+          output-dir: lenient-report
+          upload-artifact: 'false'
+      - name: Check the action results
+        env:
+          STRICT_OUTCOME: ${{ steps.strict.outcome }}
+          STRICT_PASSED: ${{ steps.strict.outputs.passed }}
+          SCORE: ${{ steps.lenient.outputs.score }}
+          REPORT: ${{ steps.lenient.outputs.report }}
+        run: |
+          echo "strict outcome=$STRICT_OUTCOME passed=$STRICT_PASSED; lenient score=$SCORE report=$REPORT"
+          test "$STRICT_OUTCOME" = "failure"
+          test "$STRICT_PASSED" = "false"
+          test "$SCORE" -ge 0 && test "$SCORE" -lt 90
+          grep -q "## Score:" "$REPORT"

@@ -1,14 +1,52 @@
 {
   "name": "seo-skill",
-  "private": true,
-  "type": "module",
-  "description": "Scripts of the seo-skill Claude skill. seo-check.mjs needs nothing; the optional tools are only for seo-render.mjs and seo-citations.mjs.",
+  "version": "2.2.0",
+  "description": "Evidence-based SEO and AI-search (GEO) audit skill for coding agents: zero-dependency checker, reproducible score, before/after reports, CI gate.",
   "license": "MIT",
+  "type": "module",
+  "bin": {
+    "seo-skill": "scripts/cli.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youssef-rnj/seo-skill.git"
+  },
+  "homepage": "https://github.com/youssef-rnj/seo-skill#readme",
+  "bugs": {
+    "url": "https://github.com/youssef-rnj/seo-skill/issues"
+  },
+  "keywords": [
+    "seo",
+    "geo",
+    "ai-search",
+    "seo-audit",
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "technical-seo",
+    "hreflang",
+    "structured-data",
+    "lighthouse",
+    "github-action"
+  ],
   "engines": {
     "node": ">=18"
   },
+  "files": [
+    "SKILL.md",
+    "AGENTS.md",
+    "references/",
+    "templates/",
+    "scripts/",
+    "action.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "node scripts/test/run.mjs"
+    "test": "node scripts/test/run.mjs",
+    "demo": "node scripts/demo.mjs",
+    "check": "node scripts/seo-check.mjs"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^1.13.0",
