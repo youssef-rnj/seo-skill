@@ -34,9 +34,14 @@ const score = read(scoreFile);
 const baseline = opt('--baseline') ? read(opt('--baseline')) : null;
 if (['new', 'regression'].includes(failOn) && !baseline) usage(`--fail-on ${failOn} needs --baseline`);
 const minScore = opt('--min-score') !== undefined ? Number(opt('--min-score')) : null;
+if (minScore !== null && !(Number.isFinite(minScore) && minScore >= 0 && minScore <= 100)) usage(`--min-score must be a number from 0 to 100, got "${opt('--min-score')}"`);
+if (args.includes('--min-score') && opt('--min-score') === undefined) usage('--min-score needs a value');
+const fmt = (t) => (t === null || t === undefined ? 'not scored' : `${t}/100`);
 
 const reasons = [];
-if (minScore !== null && score.total < minScore) reasons.push(`score ${score.total} is below --min-score ${minScore}`);
+// An audit without evidence cannot pass a gate: there is nothing to judge (site unreachable, nothing checked).
+if (score.total === null || score.total === undefined) reasons.push(`not scored: ${score.notScoredReason ?? 'no evidence'}`);
+if (minScore !== null && score.total !== null && score.total < minScore) reasons.push(`score ${score.total} is below --min-score ${minScore}`);
 const confirmed = score.findings.filter((f) => f.status === 'Confirmed');
 if (failOn === 'critical' && score.criticalFlags.length) reasons.push(`critical: ${score.criticalFlags.join('; ')}`);
 if (failOn === 'high') {
@@ -49,13 +54,13 @@ if (baseline) {
   if (!cmp.comparable) reasons.push(`baseline uses rubric ${baseline.rubric}, current ${score.rubric}: re-score the baseline evidence`);
   else {
     if (failOn === 'new' && cmp.appeared.length) reasons.push(`${cmp.appeared.length} new finding(s): ${cmp.appeared.map((f) => f.id).join(', ')}`);
-    if (failOn === 'regression' && score.total < baseline.total) reasons.push(`score dropped from ${baseline.total} to ${score.total}`);
+    if (failOn === 'regression' && score.total !== null && baseline.total !== null && score.total < baseline.total) reasons.push(`score dropped from ${baseline.total} to ${score.total}`);
   }
 }
 
 const pass = reasons.length === 0;
 const L = [`## SEO gate: ${pass ? 'passed' : 'failed'}`, ''];
-L.push(`Score **${score.total}/100** (rubric ${score.rubric}${baseline && cmp?.comparable ? `, baseline ${baseline.total}` : ''}) · fail-on: \`${failOn}\`${minScore !== null ? ` · min-score: ${minScore}` : ''}`);
+L.push(`Score **${fmt(score.total)}** (rubric ${score.rubric}${baseline && cmp?.comparable ? `, baseline ${fmt(baseline.total)}` : ''}) · fail-on: \`${failOn}\`${minScore !== null ? ` · min-score: ${minScore}` : ''}`);
 if (score.coverage) L.push(`Coverage: ${score.coverage.pages} page(s), ${score.coverage.scoredWeight}/100 weight with evidence${score.coverage.notRun?.length ? `; not run: ${score.coverage.notRun.map((g) => g.name).join(', ')}` : ''}`);
 L.push('');
 if (!pass) L.push('**Why it failed**', '', ...reasons.map((r) => `- ${r}`), '');

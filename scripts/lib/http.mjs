@@ -2,8 +2,8 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
-export const TOOL_VERSION = '2.2.0';
-export const RUBRIC_VERSION = 'v4';
+export const TOOL_VERSION = '2.3.0';
+export const RUBRIC_VERSION = 'v5';
 export const DEFAULT_UA = `seo-check/${TOOL_VERSION} (+https://github.com/youssef-rnj/seo-skill)`;
 export const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
@@ -32,8 +32,41 @@ export function isPrivateHost(hostname = '') {
     const [a, b] = [Number(v4[1]), Number(v4[2])];
     return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
   }
-  if (h.includes(':')) return h === '::1' || h === '::' || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^::ffff:(127|10|192\.168|169\.254)\./.test(h);
+  if (h.includes(':')) {
+    const g = expandIPv6(h);
+    if (!g) return true; // not parseable: refuse rather than guess
+    if (g.every((x) => x === 0) || (g.slice(0, 7).every((x) => x === 0) && g[7] === 1)) return true; // :: and ::1
+    if ((g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true; // ULA, link-local, site-local
+    // IPv4 embedded in IPv6 (::ffff:a.b.c.d mapped, ::a.b.c.d compatible, 64:ff9b::/96 NAT64): the connection goes
+    // to that IPv4 address, so it is checked as one. The URL parser writes [::ffff:127.0.0.1] as [::ffff:7f00:1].
+    const mapped = g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff;
+    const compatible = g.slice(0, 6).every((x) => x === 0);
+    const nat64 = g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0);
+    if (mapped || compatible || nat64) return isPrivateHost(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`);
+    return false;
+  }
   return false;
+}
+
+// "2001:db8::1" or "::ffff:1.2.3.4" → 8 numbers, or null when the text is not an IPv6 address.
+function expandIPv6(h) {
+  let s = h.split('%')[0];
+  const dotted = s.match(/^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (dotted) {
+    const b = dotted.slice(2).map(Number);
+    if (b.some((x) => x > 255)) return null;
+    s = `${dotted[1]}${((b[0] << 8) | b[1]).toString(16)}:${((b[2] << 8) | b[3]).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const part = (x) => (x ? x.split(':') : []);
+  const head = part(halves[0]);
+  const tail = halves.length === 2 ? part(halves[1]) : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const all = [...head, ...Array(fill).fill('0'), ...tail];
+  if (all.length !== 8 || all.some((x) => !/^[0-9a-f]{1,4}$/.test(x))) return null;
+  return all.map((x) => parseInt(x, 16));
 }
 export const setAuditedOrigin = (origin) => (guard.allowPrivate = isPrivateHost(new URL(origin).hostname));
 export function assertAllowed(url) {
@@ -83,7 +116,13 @@ export async function trace(url, { ua = DEFAULT_UA, maxHops = 10 } = {}) {
     const location = res.headers.get('location');
     hops.push({ url: current, status: res.status, location: location || undefined });
     if (res.status >= 300 && res.status < 400 && location) {
-      current = new URL(location, current).href;
+      try {
+        current = new URL(location, current).href;
+      } catch {
+        res.body?.cancel?.();
+        return { hops, error: `${current}: ${res.status} redirect with an invalid Location header "${location.slice(0, 120)}"` };
+      }
+      res.body?.cancel?.();
       continue;
     }
     const type = res.headers.get('content-type') || '';

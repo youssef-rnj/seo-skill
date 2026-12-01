@@ -1,8 +1,8 @@
-// Scoring rubric v4: every automated check maps to one finding with a fixed category, severity and basis.
+// Scoring rubric v5: every automated check maps to one finding with a fixed category, severity and basis.
 // The model adds only judged findings (content quality, Search Console data...), marked as judged.
 // Documented in references/audit-scoring.md; scripts/test/score.test.mjs checks that every rule is documented.
 
-export const RUBRIC = 'v4';
+export const RUBRIC = 'v5';
 export const CATEGORIES = {
   technical: { name: 'Technical', weight: 22, prefix: 'TECH' },
   content: { name: 'Content', weight: 23, prefix: 'CONT' },
@@ -182,7 +182,8 @@ export function categoriesWithEvidence(results, reviewed = []) {
   const has = new Set(reviewed);
   for (const r of results) {
     const rule = RULES[r.check];
-    if (rule && !JUDGED_ONLY.includes(rule.category)) has.add(rule.category);
+    // A result that could not be verified (rate limited, rules unavailable, site unreachable) is not evidence.
+    if (rule && !JUDGED_ONLY.includes(rule.category) && !r.data?.notVerified) has.add(rule.category);
   }
   return has;
 }
@@ -254,8 +255,12 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
   const raw = categories.reduce((s, c) => s + (c.weighted ?? 0), 0);
   const criticalFlags = findings.filter((f) => f.critical && f.status === 'Confirmed').map((f) => `${f.id}: ${f.critical}`);
   const investigate = findings.filter((f) => f.critical && f.status !== 'Confirmed').map((f) => `${f.id}: ${f.critical}`);
-  const total = criticalFlags.length ? Math.min(CAP, Math.round(raw)) : Math.round(raw);
-  return { rubric: RUBRIC, total, raw: round(raw, 2), capped: criticalFlags.length > 0 && Math.round(raw) > CAP, criticalFlags, investigateFirst: investigate, categories, coverage: coverage(results, categories), findings };
+  const cov = coverage(results, categories);
+  // No score without evidence: nothing scored, or no page checked, gives "not scored" (null), never 0 or 100.
+  const unreachable = results.some((r) => r.data?.unreachable);
+  const notScored = unreachable || cov.scoredWeight === 0 || cov.pages === 0;
+  const total = notScored ? null : criticalFlags.length ? Math.min(CAP, Math.round(raw)) : Math.round(raw);
+  return { rubric: RUBRIC, total, raw: notScored ? null : round(raw, 2), notScoredReason: notScored ? (unreachable ? 'site not reachable' : cov.pages === 0 ? 'no page was checked' : 'no category has evidence') : null, capped: !notScored && criticalFlags.length > 0 && Math.round(raw) > CAP, criticalFlags, investigateFirst: investigate, categories, coverage: cov, findings };
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;

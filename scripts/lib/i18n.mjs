@@ -72,6 +72,7 @@ export function hreflangIssues(pages) {
       for (const h of p.hreflang) {
         const problem = hreflangCodeProblem(h.lang);
         if (problem) out.code.push({ url: p.url, detail: problem });
+        if (!h.href) out.code.push({ url: p.url, detail: `"${h.lang}" alternate has no valid URL (href="${String(h.raw ?? '').slice(0, 120)}")` });
         const k = h.lang.toLowerCase();
         if (byCode.has(k) && byCode.get(k) !== h.href) out.code.push({ url: p.url, detail: `"${h.lang}" points to two URLs: ${byCode.get(k)} and ${h.href}` });
         byCode.set(k, h.href);

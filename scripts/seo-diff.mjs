@@ -10,7 +10,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from './lib/http.mjs';
-import { compareFindings, compareUrls, findingsMarkdown, urlsMarkdown } from './lib/history.mjs';
+import { compareFindings, compareUrls, findingsMarkdown, urlsMarkdown, fmtScore, scoreDelta } from './lib/history.mjs';
 
 const args = process.argv.slice(2);
 const opt = (f) => {
@@ -50,8 +50,7 @@ L.push('- Every number below is measured by the scripts unless marked "judged".'
 L.push('## Score', '');
 if (sb && sa) {
   if (sb.rubric === sa.rubric) {
-    const d = sa.total - sb.total;
-    L.push(`| Before | After | Change |`, '|---|---|---|', `| ${sb.total}/100 | ${sa.total}/100 | ${d >= 0 ? '+' : ''}${d} |`, '');
+    L.push(`| Before | After | Change |`, '|---|---|---|', `| ${fmtScore(sb.total)} | ${fmtScore(sa.total)} | ${scoreDelta(sb.total, sa.total)} |`, '');
     L.push('| Category | Before | After |', '|---|---|---|');
     for (const c of sa.categories) {
       const b = sb.categories.find((x) => x.key === c.key);
@@ -120,7 +119,7 @@ if (before.robotsGrid || after.robotsGrid) {
   for (const t of tokens) {
     const b = before.robotsGrid?.[t];
     const a = after.robotsGrid?.[t];
-    L.push(`| ${t} | ${(a ?? b).purpose} | ${b ? `${b.blocked}/${b.of}` : 'not run'} → ${a ? `${a.blocked}/${a.of}` : 'not run'} | ${access(before, t)} → ${access(after, t)} |`);
+    L.push(`| ${t} | ${(a ?? b).purpose} | ${b ? (b.unknown ? 'unknown' : `${b.blocked}/${b.of}`) : 'not run'} → ${a ? (a.unknown ? 'unknown' : `${a.blocked}/${a.of}`) : 'not run'} | ${access(before, t)} → ${access(after, t)} |`);
   }
   L.push('', 'Server test uses user-agent strings only; firewalls that verify IP ranges may treat the real crawlers differently.', '');
 }

@@ -72,3 +72,11 @@ export function urlsMarkdown(u) {
   if (u.removed.length) L.push(`No longer checked: ${u.removed.slice(0, 20).join(', ')}${u.removed.length > 20 ? ' …' : ''} (removed from the sitemap, or outside --limit)`, '');
   return L;
 }
+
+// Score display that never turns "not scored" (null) into 0.
+export const fmtScore = (t) => (t === null || t === undefined ? 'not scored' : `${t}/100`);
+export function scoreDelta(before, after) {
+  if (before === null || before === undefined || after === null || after === undefined) return 'not comparable (not scored)';
+  const d = after - before;
+  return `${d >= 0 ? '+' : ''}${d}`;
+}

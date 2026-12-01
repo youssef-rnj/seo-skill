@@ -183,9 +183,12 @@ export function parseHtml(html, baseUrl) {
     robotsMeta: [meta('robots'), meta('googlebot')].filter(Boolean),
     viewport: meta('viewport'),
     lang: htmlTag ? attrs(htmlTag).lang : undefined,
-    hreflang: links.filter((a) => rel(a).includes('alternate') && a.hreflang).map((a) => ({ lang: a.hreflang, href: a.href ? new URL(a.href, baseUrl).href : '' })),
+    // Values written by the site can be malformed: they are resolved with abs() (null when invalid) so one bad
+    // tag never stops the audit; the raw value is kept for the report.
+    hreflang: links.filter((a) => rel(a).includes('alternate') && a.hreflang).map((a) => ({ lang: a.hreflang, href: (a.href && abs(a.href)) || '', raw: a.href ?? '' })),
     og: { title: meta('og:title'), description: meta('og:description'), image: meta('og:image') },
     canonical: canonicalTag?.href,
+    canonicalAbs: canonicalTag?.href ? abs(canonicalTag.href) : null,
     canonicals: [...new Set(canonicalTags.map((a) => abs(a.href || '')).filter(Boolean))],
     h1: (html.match(/<h1\b/gi) || []).length,
     headings,

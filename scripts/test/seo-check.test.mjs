@@ -29,7 +29,7 @@ const find = (check, pred = () => true) => report.results.filter((r) => r.check 
 const fails = (check) => find(check, (r) => r.result === 'fail');
 
 test('evidence is frozen: versions, user agent, SHA-256 per page', () => {
-  assert.equal(report.rubric, 'v4');
+  assert.equal(report.rubric, 'v5');
   assert.match(report.tool, /^seo-check 2\./);
   assert.ok(report.pages.length >= 4);
   for (const p of report.pages) assert.match(p.sha256, /^[0-9a-f]{64}$/);

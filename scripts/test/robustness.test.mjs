@@ -1,0 +1,138 @@
+// Regression tests for the production-readiness fixes: malformed pages never crash the audit, unreachable
+// sites are reported as such (exit 3, not scored), robots.txt status codes follow Google's documented rules,
+// the private-address guard decodes IPv4 addresses embedded in IPv6 literals, and scores need evidence.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isPrivateHost } from '../lib/http.mjs';
+import { score } from '../lib/rubric.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const check = join(here, '..', 'seo-check.mjs');
+const dir = mkdtempSync(join(tmpdir(), 'seo-robust-'));
+const run = (args) => new Promise((resolve) => execFile(process.execPath, [check, ...args], { maxBuffer: 1e7 }, (err, stdout, stderr) => resolve({ code: err?.code ?? 0, stdout, stderr })));
+const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)));
+const page = (title, head = '', body = '<main><h1>Page</h1><p>Text</p></main>') =>
+  `<!doctype html><html lang="en"><head><title>${title}</title><meta name="viewport" content="width=device-width">${head}</head><body>${body}</body></html>`;
+
+let server;
+let base;
+before(async () => {
+  server = createServer((req, res) => {
+    const host = `http://${req.headers.host}`;
+    if (req.url === '/robots.txt') {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      return res.end(`User-agent: *\nAllow: /\nSitemap: ${host}/sitemap.xml\n`);
+    }
+    if (req.url === '/sitemap.xml') {
+      res.writeHead(200, { 'content-type': 'application/xml' });
+      return res.end(`<urlset><url><loc>${host}/</loc></url><url><loc>/relative-entry</loc></url><url><loc>${host}/bad-redirect</loc></url></urlset>`);
+    }
+    if (req.url === '/') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end(page('Home', `<link rel="canonical" href="http://exa mple.com/"><link rel="alternate" hreflang="fr" href="http://[broken"><link rel="alternate" hreflang="en" href="${host}/">`, '<main><h1>Home</h1><a href="http://[bad-link">x</a></main>'));
+    }
+    if (req.url === '/bad-redirect') {
+      res.writeHead(301, { location: 'http://[invalid' });
+      return res.end();
+    }
+    res.writeHead(404, { 'content-type': 'text/html' });
+    res.end('not found');
+  });
+  base = await listen(server);
+});
+after(() => server.close());
+
+test('malformed canonical, hreflang, link, Location header and sitemap entry: reported, never a crash', async () => {
+  const out = await run([`${base}/`, '--links', '--json']);
+  assert.equal(out.code, 1, out.stderr);
+  const ev = JSON.parse(out.stdout);
+  const find = (c) => ev.results.filter((r) => r.check === c);
+  assert.match(find('canonical').find((r) => r.result === 'fail').detail, /canonical is not a valid URL/);
+  assert.match(find('hreflang-code').map((r) => r.detail).join(' '), /"fr" alternate has no valid URL/);
+  assert.match(find('status').find((r) => r.url.endsWith('/bad-redirect')).detail, /invalid Location header/);
+  assert.match(find('sitemap').map((r) => r.detail).join(' '), /not absolute/);
+  assert.ok(!ev.results.some((r) => r.url === '/relative-entry'), 'a non-URL sitemap entry is not fetched');
+});
+
+test('unreachable site: exit 3, explicit message, evidence marked, not scored, gate fails', async () => {
+  const closed = await new Promise((r) => {
+    const s = createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const p = s.address().port;
+      s.close(() => r(p));
+    });
+  });
+  const evFile = join(dir, 'unreachable.json');
+  const out = await run([`http://127.0.0.1:${closed}/`, '--out', evFile]);
+  assert.equal(out.code, 3);
+  assert.match(out.stderr, /could not be reached/);
+  const ev = JSON.parse(readFileSync(evFile, 'utf8'));
+  assert.equal(ev.unreachable, true);
+  assert.ok(!ev.results.some((r) => r.check === 'soft-404'), 'no site checks on an unreachable site');
+  const s = score({ results: ev.results });
+  assert.equal(s.total, null);
+  assert.equal(s.notScoredReason, 'site not reachable');
+  assert.equal(s.criticalFlags.length, 1, 'the critical flag is still reported');
+  const scoreFile = join(dir, 'unreachable-score.json');
+  writeFileSync(scoreFile, JSON.stringify({ tool: 'seo-score', ...s }));
+  let gate;
+  try {
+    execFileSync(process.execPath, [join(here, '..', 'seo-gate.mjs'), '--score', scoreFile, '--fail-on', 'none'], { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
+  } catch (e) {
+    gate = e;
+  }
+  assert.equal(gate?.status, 1);
+  assert.match(gate.stdout, /not scored: site not reachable/);
+});
+
+test('robots.txt: 4xx means "no robots.txt" (information), 5xx makes crawler rules unknown', async () => {
+  let robotsStatus = 403;
+  const rserver = createServer((req, res) => {
+    if (req.url === '/robots.txt') {
+      res.writeHead(robotsStatus, { 'content-type': 'text/plain' });
+      return res.end('x');
+    }
+    res.writeHead(req.url === '/' ? 200 : 404, { 'content-type': 'text/html' });
+    res.end(page('T'));
+  });
+  const url = `${await listen(rserver)}/`;
+  try {
+    let ev = JSON.parse((await run([url, '--json'])).stdout);
+    const r403 = ev.results.find((r) => r.check === 'robots.txt');
+    assert.equal(r403.result, 'info');
+    assert.match(r403.detail, /4xx robots.txt as no robots.txt/);
+    robotsStatus = 503;
+    ev = JSON.parse((await run([url, '--json'])).stdout);
+    assert.equal(ev.results.find((r) => r.check === 'robots.txt').result, 'fail');
+    const grid = ev.results.filter((r) => r.check === 'ai-robots');
+    assert.ok(grid.length && grid.every((r) => r.result === 'info' && r.data.notVerified), 'crawler rules unknown, not "all allowed"');
+    // AI readiness can still be scored from the snippet directives actually read on the pages; the unknown
+    // crawler rules contribute nothing (no pass, no finding).
+    const aiOnly = score({ results: ev.results.filter((r) => r.check === 'ai-robots' || r.check === 'status') });
+    assert.equal(aiOnly.categories.find((c) => c.key === 'ai').scored, false, 'unknown crawler rules are not evidence');
+  } finally {
+    rserver.close();
+  }
+});
+
+test('private-address guard decodes IPv4 embedded in IPv6 literals', () => {
+  const host = (h) => new URL(`http://${h}/`).hostname;
+  for (const h of ['[::ffff:7f00:1]', '[::ffff:127.0.0.1]', '[::ffff:a9fe:a9fe]', '[64:ff9b::a9fe:a9fe]', '[::7f00:1]', '[fec0::1]', '[fe80::1]']) assert.equal(isPrivateHost(host(h)), true, h);
+  for (const h of ['[::ffff:808:808]', '[64:ff9b::808:808]', '[2001:4860:4860::8888]']) assert.equal(isPrivateHost(host(h)), false, h);
+});
+
+test('scores need evidence: nothing checked is "not scored", never 0 or 100', () => {
+  const empty = score({ results: [] });
+  assert.equal(empty.total, null);
+  assert.equal(empty.notScoredReason, 'no page was checked');
+  const robotsOnly = score({ results: [{ check: 'robots.txt', url: 'x', result: 'pass', confidence: 'high' }] });
+  assert.equal(robotsOnly.total, null, 'one passing check without any page is not a score');
+  const notVerified = score({ results: [{ check: 'status', url: 'https://x.test/', result: 'info', confidence: 'high', data: { notVerified: true } }] });
+  assert.equal(notVerified.categories.find((c) => c.key === 'technical').scored, false, 'not-verified results are not evidence');
+});
