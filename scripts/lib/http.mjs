@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
-export const TOOL_VERSION = '2.3.0';
+export const TOOL_VERSION = '2.4.0';
 export const RUBRIC_VERSION = 'v5';
 export const DEFAULT_UA = `seo-check/${TOOL_VERSION} (+https://github.com/youssef-rnj/seo-skill)`;
 export const BROWSER_UA =

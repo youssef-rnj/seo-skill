@@ -51,8 +51,8 @@ not load.
 | Windsurf / Devin Desktop | `~/.config/devin/skills/`, `~/.agents/skills/` | `.devin/skills/`, `.agents/skills/`, `.windsurf/skills/` | https://docs.devin.ai/desktop/cascade/skills |
 | Amp | `~/.config/agents/skills/`, `~/.agents/skills/`, `~/.claude/skills/` | `.agents/skills/`, `.claude/skills/` | https://ampcode.com/docs/customize/skills |
 
-The skill was developed and tested with **Claude Code**. In the other agents it relies on their documented
-SKILL.md support; reports from other agents are welcome (issue template "Compatibility report").
+What was actually run in each agent (verified, partially verified, not tested): [compatibility.md](compatibility.md).
+Reports from other agents are welcome (issue template "Compatibility report").
 
 **Claude.ai**: zip the folder and upload it under Settings → Capabilities → Skills (menu names may change). The
 scripts need a code-execution environment with network access to run there.
@@ -60,8 +60,8 @@ scripts need a code-execution environment with network access to run there.
 ## Without an agent
 
 ```bash
-npx -y github:youssef-rnj/seo-skill check https://example.com --hosts --links --out check.json
-npx -y github:youssef-rnj/seo-skill score --check check.json --md
+npx -y github:youssef-rnj/seo-skill audit https://example.com --hosts --links --out-dir seo-report   # report.md, report.html, check.json, score.json
+npx -y github:youssef-rnj/seo-skill compare old/check.json seo-report/check.json                   # what is new, worse, resolved
 npx -y github:youssef-rnj/seo-skill demo            # local demo site with known defects, no network
 ```
 
@@ -76,7 +76,7 @@ install at all for those commands: `node scripts/seo-check.mjs …`.
   with:
     url: https://staging.example.com/
     options: --hosts --links
-    fail-on: critical          # none | critical | high | new | regression
+    fail-on: critical          # none | critical | high | new | worse | regression
     min-score: 80              # optional
 ```
 

@@ -20,7 +20,7 @@ approved, reversible step at a time.
 ```bash
 npx -y github:youssef-rnj/seo-skill demo                                  # 1. try it: local demo site, no network
 npx -y github:youssef-rnj/seo-skill install                               # 2. add the skill to your agents
-npx -y github:youssef-rnj/seo-skill check https://example.com --links     # 3. or run the checker directly
+npx -y github:youssef-rnj/seo-skill audit https://example.com --links --format html --out-dir seo-report   # 3. or audit directly
 ```
 
 Then ask your agent: *"Audit https://example.com for SEO and AI search"*. Details for each agent, Git installs and
@@ -52,7 +52,7 @@ how to verify the fix. Scoring method: [references/audit-scoring.md](references/
 | | How | For |
 |---|---|---|
 | **Agent skill** | `seo-skill install`, then talk to your agent | Full workflow: audit → approved fixes → validation → before/after report |
-| **Command line** | `seo-skill check`, `score`, `diff`, `history`, `gate`, `logs` | Scripts, cron jobs, quick checks |
+| **Command line** | `seo-skill audit` (evidence + score + Markdown/JSON/HTML report), `compare`, `check`, `score`, `history`, `gate`, `logs` | Scripts, cron jobs, quick checks |
 | **GitHub Action** | `uses: youssef-rnj/seo-skill@main` | Fail a pull request on new SEO problems or a lower score |
 
 ```yaml
@@ -60,7 +60,7 @@ how to verify the fix. Scoring method: [references/audit-scoring.md](references/
   with:
     url: https://staging.example.com/
     options: --hosts --links
-    fail-on: new                     # none | critical | high | new | regression
+    fail-on: worse                   # none | critical | high | new | worse | regression
     baseline-score: seo/baseline-score.json
 ```
 
@@ -83,7 +83,7 @@ user's approval for that action, and never invents facts ([SKILL.md](SKILL.md)).
 
 ## Proof, not promises
 
-- **Tests**: 58 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
+- **Tests**: 67 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
   24 (Linux) and 22 (Windows, macOS), plus a self-test of the GitHub Action.
 - **Synthetic benchmark** (`npm run benchmark`): five sites imitating Next.js, WordPress + Yoast, Laravel, static
   HTML and a Shopify-style shop with seeded defects: [results](benchmarks/results/synthetic.md).
@@ -140,7 +140,8 @@ The audit needs Node.js 18+ and nothing else. `npm install` in the skill folder 
 - The crawl is bounded (`--limit`, default 50 sitemap URLs). Orphan pages are not discovered.
 - Crawler access tests use user-agent strings; firewalls that verify crawler IP ranges can behave differently.
 - hreflang is read from the HTML only (not from sitemaps or HTTP headers yet).
-- Tested with Claude Code; other agents rely on their documented SKILL.md support. Compatibility reports welcome.
+- Verified in Claude Code; discovered by Gemini CLI (not run with a model); other agents rely on their documented
+  SKILL.md support: [docs/compatibility.md](docs/compatibility.md). Compatibility reports welcome.
 - Indexing, rankings and AI citations cannot be measured by the scripts: they need Search Console, Bing
   Webmaster, analytics or the billed citation panel.
 

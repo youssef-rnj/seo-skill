@@ -30,7 +30,8 @@ version; CI runs Node 18, 20, 22 and 24 on Linux, and 22 on Windows and macOS.
 
 ## Adding or changing a check
 
-1. Add the rule in `scripts/lib/rubric.mjs` (category, severity, basis, impact, fix, verify), or make it
+1. Write the check in `scripts/lib/checks/page.mjs` (one page) or `scripts/lib/audit.mjs` (across pages), and
+   the rule in `scripts/lib/rubric.mjs` (category, severity, basis, impact, fix, verify), or make it
    information only.
 2. Document it in `references/audit-scoring.md` (rule table and "How the newer checks decide") and
    `references/validation.md`. The docs test fails if a check id is undocumented.

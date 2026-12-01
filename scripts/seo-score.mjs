@@ -12,7 +12,8 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { sha256 } from './lib/http.mjs';
-import { score, RUBRIC, BASIS } from './lib/rubric.mjs';
+import { score, RUBRIC } from './lib/rubric.mjs';
+import { toMarkdown } from './lib/report.mjs';
 import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
 const USAGE = 'Usage: node scripts/seo-score.mjs --check check.json [--render render.json] [--judged judged.json] [--out score.json] [--md]';
@@ -51,40 +52,3 @@ const report = {
 
 if (opt('--out')) writeFileSync(opt('--out'), JSON.stringify(report, null, 2));
 if (args.includes('--md') || !opt('--out')) console.log(toMarkdown(report));
-
-function toMarkdown(r) {
-  const lines = [];
-  const cov = r.coverage;
-  lines.push(r.total === null ? `## Score: not scored (rubric ${r.rubric}): ${r.notScoredReason}` : `## Score: ${r.total}/100 (rubric ${r.rubric})`, '');
-  lines.push('Internal audit metric: not a Google score, does not predict rankings.', '');
-  if (r.criticalFlags.length) lines.push(`**Capped at 49** because of: ${r.criticalFlags.join('; ')}`, '');
-  if (r.investigateFirst.length) lines.push(`Investigate first (probable critical): ${r.investigateFirst.join('; ')}`, '');
-  if (cov) {
-    lines.push(`**Data coverage**: ${cov.pages} page(s) checked; ${cov.scoredWeight} of 100 weight points have evidence${cov.notScored.length ? ` (not scored: ${cov.notScored.join(', ')}; their weight is spread over the others, nothing is deducted for missing data)` : ''}.`);
-    if (cov.notRun.length) lines.push(`Not run: ${cov.notRun.map((g) => `${g.name} (${g.how})`).join('; ')}.`);
-    lines.push('');
-  }
-  lines.push('| Category | Weight | Effective weight | Score | Weighted |', '|---|---|---|---|---|');
-  for (const c of r.categories) lines.push(`| ${c.name} | ${c.weight} | ${c.scored ? c.effectiveWeight : '—'} | ${c.scored ? c.score : 'not scored'} | ${c.scored ? c.weighted : '—'} |`);
-  lines.push(`| **Total** | | | | **${r.total === null ? 'not scored' : `${r.raw} → ${r.total}`}** |`, '');
-  lines.push('| ID | Source | Status | Confidence | Severity | Basis | Points | Finding | Pages |', '|---|---|---|---|---|---|---|---|---|');
-  for (const f of r.findings) lines.push(`| ${f.id} | ${f.source} | ${f.status} | ${f.confidence ?? ''} | ${f.severity} | ${f.basis ?? ''} | ${f.points} | ${f.title} | ${f.count ?? f.urls?.length ?? ''} |`);
-  if (!r.findings.length) lines.push('| — | | | | | | | No finding | |');
-  if (r.findings.length) {
-    lines.push('', '### Findings', '');
-    for (const f of r.findings) {
-      lines.push(`#### ${f.id} ${f.title}`);
-      lines.push(`- Source: ${f.source} · Status: ${f.status} (${f.state ?? ''}) · Confidence: ${f.confidence ?? ''} · Severity: ${f.severity} · Points: ${f.points}`);
-      if (f.basis) lines.push(`- Basis: ${BASIS[f.basis] ?? f.basis}`);
-      lines.push(`- URL(s): ${(f.urls || []).slice(0, 5).join(' , ')}${(f.count ?? 0) > 5 ? ` … (${f.count} in total)` : ''}`);
-      for (const e of (f.evidence || []).slice(0, 3)) lines.push(`- Evidence: ${e}`);
-      if (f.observedAt) lines.push(`- Observed: ${f.observedAt}`);
-      if (f.impact) lines.push(`- Impact: ${f.impact}`);
-      if (f.fix) lines.push(`- Fix: ${f.fix}`);
-      if (f.verify) lines.push(`- Verify: ${f.verify}`);
-      lines.push('');
-    }
-  }
-  lines.push('', `Inputs: ${r.inputs.map((i) => `${i.file} (${i.tool}, sha256 ${i.sha256.slice(0, 12)}…)`).join('; ')}`);
-  return lines.join('\n');
-}

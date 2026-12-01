@@ -72,6 +72,7 @@ retries is "not verified", never "broken".
 | Confidence | High · Medium · Low |
 | Impact | What it affects (indexing, which pages, users, rich results). No invented traffic numbers |
 | Fix | Specific change; link `references/change-safety.md` when it is a high-impact change |
+| Fix by | `code` (site repository: an agent can prepare it, a person approves and deploys), `content` (owner's words, images or decisions), `server` (server, CDN, DNS, platform). Nothing is applied automatically |
 | Validation | How to prove the fix works (command, tool, expected output) |
 | Points | Deduction × status multiplier × effective category weight / 100 |
 

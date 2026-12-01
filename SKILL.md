@@ -59,7 +59,8 @@ official sources.
 
 Stop after each step, report in plain words, and wait for the user's OK.
 
-1. **Audit (read only).** Collect evidence with `seo-check.mjs` (and `seo-render.mjs` when `npm install` is
+1. **Audit (read only).** Collect evidence with `seo-check.mjs`, or run `seo-audit.mjs <url> --out-dir
+   seo/evidence/<date>` for evidence, score and report in one step (and `seo-render.mjs` when `npm install` is
    possible), read the `tech` and `languages` lines and the matching section of `references/platforms.md`,
    open the evidence for surprising findings, add judged findings, compute the score with `seo-score.mjs`
    (`references/audit-scoring.md`), write `seo/audit.md` from `templates/audit-report.md`, and add the run
@@ -77,8 +78,8 @@ Stop after each step, report in plain words, and wait for the user's OK.
 5. **Content plan (drafts only).** Follow `references/content.md`: research, one brief per service,
    a merged plan, a "to verify" list. Write articles only when asked, one at a time, for approval.
 6. **Authority and local.** Build the visibility kit from `references/offsite.md`.
-7. **Report.** Re-run the same evidence commands, add the run to the history, then `seo-diff.mjs` (or
-   `seo-history.mjs compare`) for the before/after tables: score (same rubric), new / resolved findings,
+7. **Report.** Re-run the same evidence commands, add the run to the history, then `seo-compare.mjs` (or `seo-diff.mjs`,
+   `seo-history.mjs compare`) for the before/after tables: score (same rubric), new / worse / resolved findings,
    checks, URLs, crawlers, citations; what changed (commits/PRs), checks run with Passed / Failed / Not run,
    what waits for the user, next 3 actions. Append to `seo/log.md` with dates.
 

@@ -26,6 +26,11 @@ node <skill>/scripts/seo-diff.mjs --before seo/evidence/check-before.json --afte
   --before-render seo/evidence/render-before.json --after-render seo/evidence/render-after.json --out seo/before-after.md
 ```
 
+Shorter form for steps 1 and 5–6: `node <skill>/scripts/seo-audit.mjs https://example.com --hosts --links --out-dir
+seo/evidence/before` (evidence, score, `report.md`, `report.html` in one run), then after the deploy the same with
+`after`, and `node <skill>/scripts/seo-compare.mjs seo/evidence/before/check.json seo/evidence/after/check.json`
+(new, worse and resolved findings; `--fail-on worse` exits 1 on a regression).
+
 Evidence files record the script and rubric versions, the user agent, timestamps, and the SHA-256 and size
 of every response (`--save-html DIR` keeps the HTML itself). Keep them with the report.
 

@@ -25,7 +25,7 @@ const mdFiles = () => {
 test('every check id emitted by seo-check and seo-render is documented', () => {
   const docs = read('references/audit-scoring.md') + read('references/validation.md');
   const ids = new Set();
-  for (const f of ['scripts/seo-check.mjs', 'scripts/seo-render.mjs'])
+  for (const f of ['scripts/lib/audit.mjs', 'scripts/lib/checks/page.mjs', 'scripts/seo-render.mjs'])
     for (const m of read(f).matchAll(/add\('([a-z0-9.-]+)'/g)) ids.add(m[1]);
   // Ids built at run time.
   for (const id of ['duplicate-title', 'duplicate-description', 'hreflang-code', 'hreflang-target', 'hreflang-return', 'hreflang-canonical', 'facts-phone', 'facts-address', 'facts-name', 'facts-sameas', 'facts-phone-visible', 'field-lcp', 'field-inp', 'field-cls']) ids.add(id);
@@ -79,4 +79,14 @@ test('action.yml: no expression syntax in descriptions (GitHub evaluates it and 
   const lines = read('action.yml').split('\n');
   const bad = lines.filter((l) => /^\s*description:/.test(l) && /\$\{\{/.test(l));
   assert.deepEqual(bad, []);
+});
+
+test('SKILL.md follows the Agent Skills frontmatter rules (agentskills.io specification)', () => {
+  const fm = read('SKILL.md').match(/^---\n([\s\S]*?)\n---/)[1];
+  const keys = [...fm.matchAll(/^([a-z-]+):/gm)].map((m) => m[1]);
+  const allowed = ['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'];
+  assert.deepEqual(keys.filter((k) => !allowed.includes(k)), [], 'only the fields the specification defines');
+  const name = fm.match(/^name: (.+)$/m)[1];
+  assert.match(name, /^[a-z0-9]+(-[a-z0-9]+)*$/, 'lowercase letters, digits and single hyphens');
+  assert.ok(name.length <= 64);
 });
