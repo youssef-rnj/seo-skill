@@ -10,7 +10,8 @@ To **use** the skill on a website, read [SKILL.md](SKILL.md) instead.
 - `scripts/`: Node.js ES modules, no runtime dependency for `seo-check`, `seo-score`, `seo-diff`, `seo-history`,
   `seo-gate`, `seo-logs`, `cli`, `demo`, `install`. `seo-render` and `seo-citations` use the optional dependencies.
 - `scripts/lib/`: pure functions where possible (parsing, rules, comparisons); network code lives in `http.mjs`
-  and `links.mjs`.
+  and `links.mjs`. `audit.mjs` (`runAudit`) runs the whole audit and returns the evidence; per-page checks live in
+  `checks/page.mjs` and can be tested without a server. `seo-check.mjs` and `seo-skill audit` are thin command lines.
 - `scripts/test/`: `node:test` suites; `fixture-server.mjs` is a local site with one known defect per check.
 - `benchmarks/`: reproducible benchmark (synthetic sites with expected findings) and dated live snapshots.
 

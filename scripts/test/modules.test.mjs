@@ -158,7 +158,7 @@ test('seo-history CLI: add two runs, list, compare, recurring', () => {
 });
 
 test('every script and module parses (node --check)', () => {
-  const files = [...readdirSync(join(here, '..')).filter((f) => f.endsWith('.mjs')).map((f) => join(here, '..', f)), ...readdirSync(join(here, '..', 'lib')).map((f) => join(here, '..', 'lib', f))];
+  const files = [...readdirSync(join(here, '..')).filter((f) => f.endsWith('.mjs')).map((f) => join(here, '..', f)), ...readdirSync(join(here, '..', 'lib')).filter((f) => f.endsWith('.mjs')).map((f) => join(here, '..', 'lib', f)), ...readdirSync(join(here, '..', 'lib', 'checks')).map((f) => join(here, '..', 'lib', 'checks', f))];
   for (const f of files) execFileSync(process.execPath, ['--check', f]);
   assert.ok(files.length >= 15);
 });
@@ -244,4 +244,17 @@ test('install: copies the skill into the Claude and shared agent folders, never 
 test('technology: WordPress plugin markers need WordPress (a Shopify "wpmLoader" is not WPML)', () => {
   const t = detectTech('<script src="https://cdn.shopify.com/s/x.js"></script><script>wpmLoader({shopId: 1})</script>');
   assert.ok(!t.detected.some((d) => d.name === 'WPML'));
+});
+
+test('page checks run without a server (lib/checks/page.mjs)', async () => {
+  const { pageContentChecks } = await import('../lib/checks/page.mjs');
+  const { parseHtml, snippetDirectives } = await import('../lib/html.mjs');
+  const html = '<!doctype html><html><head><title>T</title><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, user-scalable=no"></head><body><h2>No h1</h2><img src="a.jpg"></body></html>';
+  const f = { url: 'https://x.test/a', body: html, headers: new Headers() };
+  const p = parseHtml(html, f.url);
+  const out = [];
+  const add = (check, url, result, detail) => out.push({ check, result, detail });
+  pageContentChecks({ add, f, p, dir: snippetDirectives(p.robotsMeta), headerCanonical: null, canonicalAbs: null, important: true, inSitemap: true });
+  const failing = new Set(out.filter((r) => r.result === 'fail').map((r) => r.check));
+  for (const c of ['indexable', 'canonical', 'sitemap-url', 'description', 'lang', 'headings', 'viewport-zoom', 'open-graph', 'images-alt']) assert.ok(failing.has(c), c);
 });
