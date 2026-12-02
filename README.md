@@ -83,7 +83,7 @@ user's approval for that action, and never invents facts ([SKILL.md](SKILL.md)).
 
 ## Proof, not promises
 
-- **Tests**: 67 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
+- **Tests**: 70 offline tests (`npm test`) on a local site with one known defect per check; CI on Node 18, 20, 22,
   24 (Linux) and 22 (Windows, macOS), plus a self-test of the GitHub Action.
 - **Synthetic benchmark** (`npm run benchmark`): five sites imitating Next.js, WordPress + Yoast, Laravel, static
   HTML and a Shopify-style shop with seeded defects: [results](benchmarks/results/synthetic.md).

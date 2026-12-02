@@ -18,7 +18,7 @@
     "stack": "nextjs",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.4.0",
+    "tool": "seo-check 2.5.0",
     "rubric": "v5"
   },
   {
@@ -40,7 +40,7 @@
     "stack": "wordpress",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.4.0",
+    "tool": "seo-check 2.5.0",
     "rubric": "v5"
   },
   {
@@ -62,7 +62,7 @@
     "stack": "laravel",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.4.0",
+    "tool": "seo-check 2.5.0",
     "rubric": "v5"
   },
   {
@@ -88,7 +88,7 @@
     "stack": "static-or-other",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.4.0",
+    "tool": "seo-check 2.5.0",
     "rubric": "v5"
   },
   {
@@ -112,7 +112,7 @@
     "stack": "other-cms",
     "commerce": "Shopify store",
     "stackOk": true,
-    "tool": "seo-check 2.4.0",
+    "tool": "seo-check 2.5.0",
     "rubric": "v5"
   }
 ]
