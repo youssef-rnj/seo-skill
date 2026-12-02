@@ -86,6 +86,7 @@ unexpected error (reported as a bug). `seo-check` prints progress on stderr; `--
 |---|---|
 | `render-text`, `render-links`, `render-jsonld` | Main text (≥ 70 %), internal links (≥ 50 %) and JSON-LD present without JavaScript |
 | `mobile-overflow` | No horizontal scroll at 375 px; screenshots at 375 px and 1280 px are saved |
+| `private-requests` | Information: requests the page made to private or internal addresses, blocked while rendering a public site (same guard as `seo-check`) |
 | `tap-targets` | Information: controls smaller than 24×24 px at 375 px (WCAG 2.2 AA; inline text links excluded, spacing exception not evaluated) |
 | `lab-lcp`, `lab-cls`, `lab-tbt` | Lighthouse mobile profile, median of N runs (default 5): LCP ≤ 2.5 s, CLS ≤ 0.1, TBT ≤ 600 ms. Lab values are probable, not field truth |
 | `lcp-element` | The LCP element is not lazy-loaded; discovery checklist (fetchpriority, discoverable) |

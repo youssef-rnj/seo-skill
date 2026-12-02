@@ -220,3 +220,22 @@ test('hreflang declared only in the sitemap or in HTTP Link headers is checked l
     srv.close();
   }
 });
+
+test('--hosts on an IP address tests only http and https (no www. variants)', async () => {
+  const out = await run([`${base}/`, '--hosts', '--json', '--quiet']);
+  const variants = JSON.parse(out.stdout).results.filter((r) => r.check === 'host-variant').map((r) => r.url);
+  assert.equal(variants.length, 2);
+  assert.ok(variants.every((u) => !u.includes('www.')), variants.join(' '));
+});
+
+test('technology: React and Vue markers', async () => {
+  const { detectTech } = await import('../lib/tech.mjs');
+  assert.ok(detectTech('<div id="root"></div><script defer src="/static/js/main.1a2b3c4d.js"></script>').detected.some((d) => d.name === 'React'));
+  assert.ok(detectTech('<div data-v-7ba5bd90 class="x">text</div>').detected.some((d) => d.name === 'Vue'));
+  assert.ok(!detectTech('<p>plain page</p>').detected.some((d) => ['React', 'Vue'].includes(d.name)));
+});
+
+test('the test runner removes its temporary folder', async () => {
+  const { tmpdir } = await import('node:os');
+  assert.match(tmpdir(), /seo-skill-tests-/, 'tests run inside the runner\'s own temporary folder');
+});

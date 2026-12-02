@@ -14,7 +14,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { trace, sha256, TOOL_VERSION } from './lib/http.mjs';
+import { trace, sha256, TOOL_VERSION, setAuditedOrigin, isBlocked } from './lib/http.mjs';
 import { parseHtml } from './lib/html.mjs';
 import { redact } from './lib/redact.mjs';
 import { handleErrors } from './lib/args.mjs';
@@ -55,7 +55,10 @@ const median = (xs) => {
 };
 const internalLinks = (p, origin) => new Set(p.hrefs.filter((h) => h.url && new URL(h.url).origin === origin).map((h) => h.url)).size;
 
-const screensDir = opt('--screens', join('.seo-render', new URL(urls[0]).host));
+// Same private-address guard as seo-check: when the audited site is public, the browser may not load private
+// or internal addresses (a page could otherwise make a CI runner request internal services).
+setAuditedOrigin(new URL(urls[0]).origin);
+const screensDir = opt('--screens', join('seo', 'evidence', 'screens', new URL(urls[0]).host));
 mkdirSync(screensDir, { recursive: true });
 
 // ---------- raw vs rendered, screenshots ----------
@@ -72,6 +75,7 @@ async function launchBrowser() {
   }
 }
 const browser = await launchBrowser();
+const blockedRequests = new Set();
 const pages = [];
 for (const url of urls) {
   const origin = new URL(url).origin;
@@ -83,6 +87,14 @@ for (const url of urls) {
   let rendered;
   for (const [name, viewport, mobile] of [['mobile', { width: 375, height: 812 }, true], ['desktop', { width: 1280, height: 800 }, false]]) {
     const ctx = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1 });
+    await ctx.route('**/*', (route) => {
+      const u = route.request().url();
+      if (/^https?:/i.test(u) && isBlocked(u)) {
+        blockedRequests.add(u);
+        return route.abort('blockedbyclient');
+      }
+      return route.continue();
+    });
     const page = await ctx.newPage();
     await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 }).catch(() => page.waitForLoadState('load'));
     const file = join(screensDir, `${slug}-${name}.png`);
@@ -118,6 +130,8 @@ for (const url of urls) {
   add('render-jsonld', url, comparison.raw.jsonld < comparison.rendered.jsonld ? 'fail' : 'pass', `JSON-LD blocks without JavaScript: ${comparison.raw.jsonld} vs ${comparison.rendered.jsonld} rendered`);
   add('mobile-overflow', url, rendered.overflowX ? 'fail' : 'pass', rendered.overflowX ? 'page wider than the 375 px viewport (horizontal scroll)' : 'no horizontal scroll at 375 px');
   if (rendered.smallTargets?.length) add('tap-targets', url, 'info', `${rendered.smallTargets.length} control(s) smaller than 24×24 px at 375 px (WCAG 2.2 AA target size; spacing exception not evaluated), e.g. ${rendered.smallTargets.slice(0, 3).join('; ')}`, { data: { examples: rendered.smallTargets.slice(0, 20) } });
+  if (blockedRequests.size) add('private-requests', url, 'info', `${blockedRequests.size} request(s) to private or internal addresses blocked while rendering, e.g. ${[...blockedRequests][0]}`, { data: { blocked: [...blockedRequests].slice(0, 20) } });
+  blockedRequests.clear();
   pages.push({ url, comparison, screenshots: shots });
 }
 await browser.close();

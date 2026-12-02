@@ -31,7 +31,10 @@ release notes unless you ask otherwise.
   address (DNS rebinding) is not detected. In CI, audit only sites you trust or run the job without access to
   internal networks.
 - HTML from audited sites is parsed as text; it is never executed by the core scripts. `seo-render.mjs` loads
-  pages in a real browser (Chrome via Playwright): treat it like visiting the site.
+  pages in a real browser (Chrome via Playwright): treat it like visiting the site. When the audited site is
+  public, the browser's requests to private or internal addresses are aborted (reported as `private-requests`);
+  the Lighthouse runs use a separate Chrome without this interception, so run the render pass in CI only on
+  sites you trust.
 - The skill instructs agents to ask before deploys, publishing and billed calls, but an agent's own permission
   settings are what enforce this. Keep your agent's approval prompts on for changes to live websites.
 

@@ -446,7 +446,9 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
 if (flag('--hosts')) {
   progress('host variants (http, www)');
   const host = first.host.replace(/^www\./, '');
-  const variants = [`http://${host}/`, `http://www.${host}/`, `https://${host}/`, `https://www.${host}/`];
+  // An IP address or localhost has no www. variant: only the http/https pair is tested.
+  const bare = /^(\[[0-9a-f:.]+\]|\d+\.\d+\.\d+\.\d+|localhost)(:\d+)?$/i.test(host);
+  const variants = bare ? [`http://${host}/`, `https://${host}/`] : [`http://${host}/`, `http://www.${host}/`, `https://${host}/`, `https://www.${host}/`];
   // Where the canonical home really ends (a multilingual site may send / to /fr/ or /nl): every variant must
   // reach that same page with at most one extra hop (the host or protocol redirect).
   const homeTrace = await trace(`${first.origin}/`);

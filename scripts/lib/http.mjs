@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
-export const TOOL_VERSION = '2.4.0';
+export const TOOL_VERSION = '2.5.0';
 export const RUBRIC_VERSION = 'v5';
 export const DEFAULT_UA = `seo-check/${TOOL_VERSION} (+https://github.com/youssef-rnj/seo-skill)`;
 export const BROWSER_UA =
@@ -69,6 +69,15 @@ function expandIPv6(h) {
   return all.map((x) => parseInt(x, 16));
 }
 export const setAuditedOrigin = (origin) => (guard.allowPrivate = isPrivateHost(new URL(origin).hostname));
+// True when the guard refuses this URL (used to abort browser requests in seo-render.mjs).
+export function isBlocked(url) {
+  try {
+    assertAllowed(url);
+    return false;
+  } catch {
+    return true;
+  }
+}
 export function assertAllowed(url) {
   if (!guard.allowPrivate && isPrivateHost(new URL(url).hostname)) throw Object.assign(new Error(`blocked: ${new URL(url).host} is a private or local address (auditing a public site)`), { code: 'PRIVATE_ADDRESS' });
 }

@@ -14,6 +14,10 @@ const SIGNS = [
   ['SvelteKit', 'framework', (h) => (/__sveltekit|\/_app\/immutable\//.test(h) ? '/_app/immutable/ assets' : null)],
   ['Remix', 'framework', (h) => (/__remixContext/.test(h) ? '__remixContext' : null)],
   ['Angular', 'framework', (h) => (/\sng-version="/.test(h) ? 'ng-version attribute' : null)],
+  // React and Vue apps without a meta-framework: markers left in production HTML. Next.js, Gatsby, Remix and
+  // Nuxt are detected above; these catch Create React App, React Router, Vite + React/Vue builds.
+  ['React', 'framework', (h) => (/\sdata-reactroot=|window\.__reactRouterContext|__staticRouterHydrationData/.test(h) ? 'React root or React Router hydration data' : /\/static\/js\/main\.[0-9a-f]{8}\.js/.test(h) ? 'Create React App bundle (/static/js/main.<hash>.js)' : null)],
+  ['Vue', 'framework', (h) => (/\sdata-v-[0-9a-f]{8}[\s=>]|\sdata-server-rendered="true"/.test(h) ? 'Vue scoped-style or SSR attributes' : null)],
   ['Vite', 'build', (h) => (/<script[^>]+type="module"[^>]+src="\/assets\/index-[\w-]+\.js"/.test(h) ? '/assets/index-*.js module bundle' : null)],
   ['WordPress', 'cms', (h, hd) => (/\/wp-content\/|\/wp-includes\//.test(h) ? '/wp-content/ or /wp-includes/ paths' : /api\.w\.org/.test(hd.link || '') ? 'Link: api.w.org header' : null)],
   ['Drupal', 'cms', (h, hd) => (/Drupal/i.test(hd['x-generator'] || '') || /\/sites\/default\/files\//.test(h) ? 'x-generator or /sites/default/files/' : null)],

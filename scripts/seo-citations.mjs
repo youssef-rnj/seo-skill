@@ -173,6 +173,9 @@ const skipped = wanted.filter((e) => !active.includes(e));
 
 console.error(`Panel: ${prompts.length} questions × ${repeats} runs = ${prompts.length * repeats} calls per engine.`);
 console.error(`Engines: ${active.map((e) => `${e} (${ENGINES[e].model()})`).join(', ') || 'none'}${skipped.length ? `; skipped (no key): ${skipped.join(', ')}` : ''}.`);
+// Default model names age quickly: say so when no *_MODEL variable overrides them.
+const defaults = active.filter((e) => !process.env[`${e.toUpperCase()}_MODEL`]);
+if (defaults.length) console.error(`Note: default model name(s) for ${defaults.join(', ')}; check each provider's current model list and set ${defaults.map((e) => `${e.toUpperCase()}_MODEL`).join(', ')} if needed.`);
 if (!args.includes('--yes')) {
   console.error(`Dry run: ${active.length * prompts.length * repeats} billed calls would be made. Add --yes to run them.`);
   process.exit(0);

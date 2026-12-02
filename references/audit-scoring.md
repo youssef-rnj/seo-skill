@@ -171,7 +171,7 @@ URLs given on the command line.
 
 Not scored (information): `tech`, `languages`, `llms.txt`, `data-nosnippet`, `lcp-image` (heuristic),
 `duplicate-responsive`, `sitemap-lastmod`, `meta-refresh`, `semantic-main`, `hreflang-x-default`,
-`tap-targets`, `field-data` (not run), training and user crawlers in `ai-robots` / `ai-access`,
+`tap-targets`, `private-requests`, `field-data` (not run), training and user crawlers in `ai-robots` / `ai-access`,
 unverifiable external links, multiple `<h1>` and skipped heading levels (accessibility notes).
 
 ### How the newer checks decide

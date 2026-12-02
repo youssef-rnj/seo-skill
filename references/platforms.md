@@ -109,7 +109,11 @@ Shopify, Wix, Squarespace, Webflow, Drupal, Joomla, Odoo, Ghost.
 
 ## Client-rendered apps
 
-Marker: almost no text in the server HTML and a script bundle (`raw-text`); Vite builds are named.
+Marker: almost no text in the server HTML, a script bundle and an empty app mount point (`raw-text`). The
+`tech` line names React (Create React App bundle, React Router hydration data, `data-reactroot`), Vue
+(`data-v-…` scoped styles, `data-server-rendered`), Angular (`ng-version`) and Vite builds when their markers
+are present. A React or Vue site with server rendering (Next.js, Nuxt, Remix, Astro…) is not client-rendered:
+read that framework's section instead.
 
 - Search engines that render JavaScript do it later and not always; most AI crawlers do not render it.
   Server-render, statically generate, or prerender the public pages (`templates/static/seo.js` for Vite +

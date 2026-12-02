@@ -3,6 +3,27 @@
 Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
 scores are not comparable with older ones without re-scoring the old evidence.
 
+## 2.5.0 — 2026-12-02 (rubric v5, scores unchanged)
+
+Remaining items from the production audit (P2 #19, #20; P3 #22, #23, #24, #25).
+
+### Added
+- Detection of React (Create React App bundle, React Router hydration data, `data-reactroot`) and Vue (scoped-style
+  and SSR attributes) apps without a meta-framework; platforms guide updated.
+- `seo-render.mjs`: the private-address guard now covers the browser. When the audited site is public, requests
+  to private or internal addresses are aborted and reported (`private-requests`, information). Verified with a
+  page served under a public host name that resolves to this machine: the request to 127.0.0.1 was blocked and
+  never reached the server. The Lighthouse runs are not intercepted (documented in SECURITY.md).
+
+### Changed
+- `seo-render.mjs` saves screenshots in `seo/evidence/screens/<host>` (was `.seo-render/<host>` in the project).
+- `--hosts` on an IP address or localhost tests only http and https (no meaningless `www.` variants).
+- `seo-citations.mjs` warns when default model names are used (they age quickly).
+- The test runner gives the tests their own temporary folder and removes it afterwards.
+
+### Tests
+- 70 tests (React/Vue markers, hosts on IP, temporary folder).
+
 ## 2.4.0 — 2026-12-01 (rubric v5, scores unchanged)
 
 ### Added
