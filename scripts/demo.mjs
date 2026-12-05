@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // demo.mjs — audits a local demo site that has known defects, without touching the network.
 //
-//   npm run demo            (or: npx -y github:youssef-rnj/seo-skill demo)
+//   npm run demo            (or: npx -y seo-skill demo)
 //   node scripts/demo.mjs [--out DIR]   keep the evidence, score and report files in DIR
 //
 // Starts the test fixture site on 127.0.0.1, runs seo-check (links, external links, facts), computes the
