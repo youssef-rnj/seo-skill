@@ -3,6 +3,11 @@
 Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
 scores are not comparable with older ones without re-scoring the old evidence.
 
+## Unreleased
+
+- Published on npm as `seo-skill` (2.5.0, 2026-12-05; shasum identical to the v2.5.0 release tarball). Docs use
+  `npx -y seo-skill …` instead of `npx -y github:youssef-rnj/seo-skill …`; npm badge in the README.
+
 ## 2.5.0 — 2026-12-02 (rubric v5, scores unchanged)
 
 Remaining items from the production audit (P2 #19, #20; P3 #22, #23, #24, #25).

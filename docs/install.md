@@ -9,7 +9,7 @@ Requirements: **Node.js 18 or newer** (tested in CI on 18, 20, 22 and 24) and Gi
 ## 1. One command (recommended)
 
 ```bash
-npx -y github:youssef-rnj/seo-skill install
+npx -y seo-skill install
 ```
 
 Copies the skill into `~/.claude/skills/seo-skill` (Claude Code) and `~/.agents/skills/seo-skill` (the shared
@@ -60,12 +60,13 @@ scripts need a code-execution environment with network access to run there.
 ## Without an agent
 
 ```bash
-npx -y github:youssef-rnj/seo-skill audit https://example.com --hosts --links --out-dir seo-report   # report.md, report.html, check.json, score.json
-npx -y github:youssef-rnj/seo-skill compare old/check.json seo-report/check.json                   # what is new, worse, resolved
-npx -y github:youssef-rnj/seo-skill demo            # local demo site with known defects, no network
+npx -y seo-skill audit https://example.com --hosts --links --out-dir seo-report   # report.md, report.html, check.json, score.json
+npx -y seo-skill compare old/check.json seo-report/check.json                   # what is new, worse, resolved
+npx -y seo-skill demo            # local demo site with known defects, no network
 ```
 
-`npx` installs the optional tools (Lighthouse, Playwright, the Anthropic SDK) the first time, which takes a minute;
+The package is on npm as [`seo-skill`](https://www.npmjs.com/package/seo-skill). `npx` installs the optional tools (Lighthouse,
+Playwright, the Anthropic SDK) the first time (about 30 seconds measured on Windows);
 the `check`, `score`, `diff`, `history`, `gate`, `logs` and `demo` commands never use them. A clone needs no
 install at all for those commands: `node scripts/seo-check.mjs …`.
 

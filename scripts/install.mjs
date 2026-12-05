@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // install.mjs — copies the skill into the folders coding agents read SKILL.md skills from.
 //
-//   npx -y github:youssef-rnj/seo-skill install                 personal: ~/.claude/skills and ~/.agents/skills
-//   npx -y github:youssef-rnj/seo-skill install --project       this project: .claude/skills and .agents/skills
+//   npx -y seo-skill install                 personal: ~/.claude/skills and ~/.agents/skills
+//   npx -y seo-skill install --project       this project: .claude/skills and .agents/skills
 //   … install --agent claude | agents | all                     choose the folders (default all)
 //   … install --dry-run                                         show what would be copied
 //

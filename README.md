@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/youssef-rnj/seo-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/youssef-rnj/seo-skill/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/seo-skill.svg)](https://www.npmjs.com/package/seo-skill)
 ![Node 18+](https://img.shields.io/badge/node-18%2B-blue.svg)
 
 **Evidence-based SEO and AI-search (GEO) audits for coding agents and CI.** A zero-dependency checker collects
@@ -18,9 +19,9 @@ approved, reversible step at a time.
 ## Quick start
 
 ```bash
-npx -y github:youssef-rnj/seo-skill demo                                  # 1. try it: local demo site, no network
-npx -y github:youssef-rnj/seo-skill install                               # 2. add the skill to your agents
-npx -y github:youssef-rnj/seo-skill audit https://example.com --links --format html --out-dir seo-report   # 3. or audit directly
+npx -y seo-skill demo                                  # 1. try it: local demo site, no network
+npx -y seo-skill install                               # 2. add the skill to your agents
+npx -y seo-skill audit https://example.com --links --format html --out-dir seo-report   # 3. or audit directly
 ```
 
 Then ask your agent: *"Audit https://example.com for SEO and AI search"*. Details for each agent, Git installs and

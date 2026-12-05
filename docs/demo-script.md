@@ -10,7 +10,7 @@ best practices get presented as ranking factors. seo-skill gives the agent evide
 ## 2. Try it without a site (45 s)
 
 ```bash
-npx -y github:youssef-rnj/seo-skill demo
+npx -y seo-skill demo
 ```
 
 Point at, in order:
@@ -32,7 +32,7 @@ node scripts/seo-score.mjs --check <demo folder>/check.json --md | head -3
 ## 4. With an agent, on your own site (60 s)
 
 ```bash
-npx -y github:youssef-rnj/seo-skill install
+npx -y seo-skill install
 ```
 
 New agent session in the website's folder: *"Audit https://your-site.example for SEO and AI search."*

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // seo-skill command line: one entry point for every script, for npx and for agents other than Claude Code.
 //
-//   npx -y github:youssef-rnj/seo-skill check https://example.com --hosts --links
-//   seo-skill <command> [options]          (after npm install -g github:youssef-rnj/seo-skill)
+//   npx -y seo-skill check https://example.com --hosts --links
+//   seo-skill <command> [options]          (after npm install -g seo-skill)
 //
 // Each command runs the matching script with the same options; see the script header or --help.
 import { spawnSync } from 'node:child_process';

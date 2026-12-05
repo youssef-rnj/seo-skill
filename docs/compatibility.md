@@ -6,7 +6,7 @@ Reports from other agents are welcome: use the "Compatibility report" issue temp
 | Environment | Status | Evidence |
 |---|---|---|
 | **Claude Code** (desktop app and CLI) | **Verified** | The skill is developed and used in Claude Code: it loads from `~/.claude/skills/seo-skill` (listed with its SKILL.md description) and its workflow and scripts are run in real audits (see `benchmarks/results/live.md`) |
-| **Command line** (no agent) | **Verified** | `npm test` and the CLI smoke tests run in CI on Linux (Node 18, 20, 22, 24), Windows and macOS (Node 22); `npx -y github:youssef-rnj/seo-skill demo` run from an empty folder on Windows |
+| **Command line** (no agent) | **Verified** | `npm test` and the CLI smoke tests run in CI on Linux (Node 18, 20, 22, 24), Windows and macOS (Node 22); `npx -y seo-skill` (npm package 2.5.0, same shasum as the v2.5.0 release) run from an empty folder on Windows: install in 28 s, demo and a real audit completed |
 | **GitHub Actions** (`uses: youssef-rnj/seo-skill@…`) | **Verified** | CI self-test on GitHub-hosted Ubuntu runners: gate pass and fail, unreachable site, two uses in one job and a matrix with unique artifacts, annotations |
 | **Gemini CLI** 0.71.1 | **Partially verified** | After `seo-skill install --agent agents`, `gemini skills list` shows `seo-skill [Enabled]` with its description from `~/.agents/skills/seo-skill/SKILL.md` (isolated home folder, 2026-12-01). Running the workflow with a model was not tested (needs a signed-in account) |
 | **OpenAI Codex CLI** 0.172.0 | Not tested | Installed; skills are listed only inside an interactive signed-in session. Its documentation names `~/.agents/skills` and `.agents/skills` |
