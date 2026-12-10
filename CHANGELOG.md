@@ -7,6 +7,8 @@ scores are not comparable with older ones without re-scoring the old evidence.
 
 - Published on npm as `seo-skill` (2.5.0, 2026-12-05; shasum identical to the v2.5.0 release tarball). Docs use
   `npx -y seo-skill …` instead of `npx -y github:youssef-rnj/seo-skill …`; npm badge in the README.
+- README: animated terminal demo (`docs/assets/demo.svg`, real output of `seo-skill demo`, abridged); social
+  preview image for the repository (`docs/assets/social-preview.png`, source in `social-preview.html`).
 
 ## 2.5.0 — 2026-12-02 (rubric v5, scores unchanged)
 

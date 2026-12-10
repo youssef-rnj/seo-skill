@@ -16,6 +16,10 @@ approved, reversible step at a time.
 - **Trust**: every finding has evidence, a confidence, and says whether it is an indexing rule or a best
   practice. Missing data costs no points. A rate-limited page is "not verified", never "broken".
 
+<p align="center"><img src="docs/assets/demo.svg" width="900" alt="Terminal: npx -y seo-skill demo finds 25 failing checks on a local demo site with known defects and scores it 57/100, each finding with its severity, basis and points"></p>
+
+If it saves you an audit, a star helps other developers find it.
+
 ## Quick start
 
 ```bash
