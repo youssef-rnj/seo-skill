@@ -26,11 +26,11 @@ test('audit: JSON output, files in --out-dir, exit 0 without a gate', async () =
   const r = await run(['audit', `${fixture.base}/`, '--links', '--quiet', '--format', 'json', '--out-dir', out]);
   assert.equal(r.code, 0, r.stderr);
   const j = JSON.parse(r.stdout);
-  assert.equal(j.score.rubric, 'v5');
+  assert.equal(j.score.rubric, 'v6');
   assert.ok(j.score.total > 0 && j.score.total < 100);
   assert.ok(j.score.findings.every((f) => ['code', 'content', 'server'].includes(f.fixKind) && typeof f.agentFixable === 'boolean'));
   assert.deepEqual(readdirSync(out).sort(), ['check.json', 'report.html', 'report.md', 'score.json']);
-  assert.match(readFileSync(join(out, 'report.md'), 'utf8'), /## Score: \d+\/100 \(rubric v5\)/);
+  assert.match(readFileSync(join(out, 'report.md'), 'utf8'), /## Score: \d+\/100 \(rubric v6\)/);
 });
 
 test('audit: gate options set the exit code; unreachable site exits 3 with "not scored"', async () => {
@@ -39,7 +39,7 @@ test('audit: gate options set the exit code; unreachable site exits 3 with "not 
   assert.match(g.stderr, /gate failed/);
   const u = await run(['audit', 'http://127.0.0.1:2/', '--quiet']);
   assert.equal(u.code, 3);
-  assert.match(u.stdout, /not scored \(rubric v5\): site not reachable/);
+  assert.match(u.stdout, /not scored \(rubric v6\): site not reachable/);
   const usage = await run(['audit', `${fixture.base}/`, '--fail-on', 'worse']);
   assert.equal(usage.code, 2, 'worse needs a baseline');
 });

@@ -18,13 +18,13 @@ export function toMarkdown(r) {
   for (const c of r.categories) lines.push(`| ${c.name} | ${c.weight} | ${c.scored ? c.effectiveWeight : '—'} | ${c.scored ? c.score : 'not scored'} | ${c.scored ? c.weighted : '—'} |`);
   lines.push(`| **Total** | | | | **${r.total === null ? 'not scored' : `${r.raw} → ${r.total}`}** |`, '');
   lines.push('| ID | Source | Status | Confidence | Severity | Basis | Points | Finding | Pages |', '|---|---|---|---|---|---|---|---|---|');
-  for (const f of r.findings) lines.push(`| ${f.id} | ${f.source} | ${f.status} | ${f.confidence ?? ''} | ${f.severity} | ${f.basis ?? ''} | ${f.points} | ${f.title} | ${f.count ?? f.urls?.length ?? ''} |`);
+  for (const f of r.findings) lines.push(`| ${f.id} | ${f.source} | ${f.status} | ${f.confidence ?? ''} | ${f.severity} | ${f.basis ?? ''} | ${f.points} | ${f.title} | ${pagesOf(f)} |`);
   if (!r.findings.length) lines.push('| — | | | | | | | No finding | |');
   if (r.findings.length) {
     lines.push('', '### Findings', '');
     for (const f of r.findings) {
       lines.push(`#### ${f.id} ${f.title}`);
-      lines.push(`- Source: ${f.source} · Status: ${f.status} (${f.state ?? ''}) · Confidence: ${f.confidence ?? ''} · Severity: ${f.severity} · Points: ${f.points}`);
+      lines.push(`- Source: ${f.source} · Status: ${f.status} (${f.state ?? ''}) · Confidence: ${f.confidence ?? ''} · Severity: ${f.severity} · Points: ${f.points}${f.factor != null && f.factor < 1 ? ` (${f.count} of ${f.checked} checked pages: × ${f.factor})` : ''}`);
       if (f.basis) lines.push(`- Basis: ${BASIS[f.basis] ?? f.basis}`);
       if (f.fixKind) lines.push(`- Fix by: ${FIX_KIND[f.fixKind] ?? f.fixKind}`);
       lines.push(`- URL(s): ${(f.urls || []).slice(0, 5).join(' , ')}${(f.count ?? 0) > 5 ? ` … (${f.count} in total)` : ''}`);
@@ -50,7 +50,7 @@ export function toHtml(r, meta = {}) {
   const cats = r.categories.map((c) => `<tr><td>${esc(c.name)}</td><td>${c.weight}</td><td>${c.scored ? c.effectiveWeight : '—'}</td><td>${c.scored ? c.score : 'not scored'}</td></tr>`).join('');
   const findings = r.findings
     .map(
-      (f) => `<details class="f"><summary><span class="sev" style="background:${SEV[f.severity] ?? '#475467'}">${esc(f.severity)}</span> <b>${esc(f.id)}</b> ${esc(f.title)} <span class="muted">· ${esc(f.status)} · ${esc(f.confidence ?? '')} · ${esc(f.basis ?? '')} · ${f.points ?? 0} pts · ${f.count ?? f.urls?.length ?? 0} page(s)</span></summary>
+      (f) => `<details class="f"><summary><span class="sev" style="background:${SEV[f.severity] ?? '#475467'}">${esc(f.severity)}</span> <b>${esc(f.id)}</b> ${esc(f.title)} <span class="muted">· ${esc(f.status)} · ${esc(f.confidence ?? '')} · ${esc(f.basis ?? '')} · ${f.points ?? 0} pts · ${pagesOf(f) || 0} page(s)</span></summary>
 <dl>${f.basis ? `<dt>Basis</dt><dd>${esc(BASIS[f.basis] ?? f.basis)}</dd>` : ''}${f.fixKind ? `<dt>Fix by</dt><dd>${esc(FIX_KIND[f.fixKind] ?? f.fixKind)}</dd>` : ''}
 <dt>Pages</dt><dd>${(f.urls || []).slice(0, 10).map((u) => `<code>${esc(u)}</code>`).join('<br>')}</dd>
 <dt>Evidence</dt><dd>${(f.evidence || []).slice(0, 3).map((e) => `<code>${esc(e)}</code>`).join('<br>')}</dd>
@@ -76,7 +76,9 @@ ${findings || '<p>No finding.</p>'}
 `;
 }
 
-export const FIX_KIND = {
+export // Failing pages, and checked pages when the check ran on several (v6 scales the deduction by that share).
+const pagesOf = (f) => `${f.count ?? f.urls?.length ?? ''}${f.checked > 1 ? `/${f.checked}` : ''}`;
+const FIX_KIND = {
   code: 'Code or configuration in the site repository (an agent can prepare it; review before deploying)',
   content: "Content or a decision by the site owner (text, images, links; needs the owner's approval)",
   server: 'Server, CDN, DNS or platform settings (often outside the repository)',

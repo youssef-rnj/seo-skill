@@ -18,8 +18,8 @@
     "stack": "nextjs",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.5.0",
-    "rubric": "v5"
+    "tool": "seo-check 2.6.0",
+    "rubric": "v6"
   },
   {
     "site": "wordpress-yoast",
@@ -40,8 +40,8 @@
     "stack": "wordpress",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.5.0",
-    "rubric": "v5"
+    "tool": "seo-check 2.6.0",
+    "rubric": "v6"
   },
   {
     "site": "laravel-blade",
@@ -62,8 +62,8 @@
     "stack": "laravel",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.5.0",
-    "rubric": "v5"
+    "tool": "seo-check 2.6.0",
+    "rubric": "v6"
   },
   {
     "site": "static-html",
@@ -88,8 +88,8 @@
     "stack": "static-or-other",
     "commerce": null,
     "stackOk": true,
-    "tool": "seo-check 2.5.0",
-    "rubric": "v5"
+    "tool": "seo-check 2.6.0",
+    "rubric": "v6"
   },
   {
     "site": "shop-shopify-like",
@@ -112,7 +112,7 @@
     "stack": "other-cms",
     "commerce": "Shopify store",
     "stackOk": true,
-    "tool": "seo-check 2.5.0",
-    "rubric": "v5"
+    "tool": "seo-check 2.6.0",
+    "rubric": "v6"
   }
 ]

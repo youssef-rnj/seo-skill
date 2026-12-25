@@ -3,8 +3,22 @@
 Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
 scores are not comparable with older ones without re-scoring the old evidence.
 
-## Unreleased
+## 2.6.0 — 2026-12-25 (rubric v6: scores change)
 
+### Changed
+- Deductions now depend on how many pages a problem affects (rubric v6). Before, a check cost the same
+  points whether it failed on one page or on every page. When a check runs on several pages, its deduction is now
+  multiplied by 0.5 + 0.5 × failing pages / checked pages: one page in ten costs 0.55 of the deduction, every page
+  costs all of it. Checks that run once for the whole site (robots.txt, sitemap, soft 404, host variants) and
+  critical findings still deduct in full. Information and not-verified results don't count as checked pages.
+  The demo site goes from 57 to 60. Scores from rubric v5 aren't comparable: re-score the old evidence with
+  `seo-score.mjs` before comparing (`seo-compare` and `seo-gate` already refuse to mix rubric versions).
+- Reports show the pages of a finding as `failing/checked` (for example `2/7`), and each finding's points line
+  gives the share used.
+- README rewritten in plainer language; the limitation "hreflang read from HTML only" was out of date (sitemap
+  and HTTP header alternates are read since 2.4.0) and is removed.
+
+### Also in this release
 - Published on npm as `seo-skill` (2.5.0, 2026-12-05; shasum identical to the v2.5.0 release tarball). Docs use
   `npx -y seo-skill …` instead of `npx -y github:youssef-rnj/seo-skill …`; npm badge in the README.
 - README: animated terminal demo (`docs/assets/demo.svg`, real output of `seo-skill demo`, abridged); social

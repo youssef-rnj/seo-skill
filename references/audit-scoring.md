@@ -1,4 +1,4 @@
-# Audit, evidence and scoring (rubric v5)
+# Audit, evidence and scoring (rubric v6)
 
 Read-only. Collect evidence with the scripts, read the code if available, then compute the score with
 `seo-score.mjs`. Write the result to `seo/audit.md` using `templates/audit-report.md`. `<skill>` is this
@@ -74,7 +74,7 @@ retries is "not verified", never "broken".
 | Fix | Specific change; link `references/change-safety.md` when it is a high-impact change |
 | Fix by | `code` (site repository: an agent can prepare it, a person approves and deploys), `content` (owner's words, images or decisions), `server` (server, CDN, DNS, platform). Nothing is applied automatically |
 | Validation | How to prove the fix works (command, tool, expected output) |
-| Points | Deduction × status multiplier × effective category weight / 100 |
+| Points | Deduction × status multiplier × page share × effective category weight / 100 |
 
 ## Basis: best practice is not a ranking factor
 
@@ -198,6 +198,11 @@ unverifiable external links, multiple `<h1>` and skipped heading levels (accessi
 1. Each category starts at 100.
 2. Each finding deducts **critical 40 · high 15 · medium 7 · low 2**, multiplied by status:
    `Confirmed` × 1, `Probable` × 0.5, every other status × 0. Floor at 0.
+2b. **Page share** (v6): when a check ran on several pages, the deduction is multiplied by
+   0.5 + 0.5 × failing pages / checked pages. One page in ten costs 0.55 of the deduction, every page costs all
+   of it. A check that ran once (robots.txt, sitemap, soft 404, host variants) and every critical finding
+   deduct in full. Information and not-verified results are not checked pages. The report shows the pages as
+   `failing/checked`. Practice: a site-wide template problem and a single stray page should not cost the same.
 3. A category with no evidence (e.g. Performance without `seo-render.mjs`, Content without a review) is
    **not scored**; its weight is spread over the scored categories in proportion. Missing data never
    deducts points. The report states it. Results that could not be verified (`data.notVerified`: rate limited,
@@ -212,7 +217,7 @@ unverifiable external links, multiple `<h1>` and skipped heading levels (accessi
 6. **Data coverage** is printed with the score: pages checked, weight points with evidence, categories not
    scored, and option groups that did not run (`--hosts`, `--links`, `--external`, `--ai-bots`, `--facts`,
    render pass, lab, CrUX). A score from partial evidence is labelled as such.
-7. Write the score as `NN/100 (rubric v5)` (or "not scored" with its reason). Scores from other rubric versions are not comparable:
+7. Write the score as `NN/100 (rubric v6)` (or "not scored" with its reason). Scores from other rubric versions are not comparable:
    re-score the old evidence with the current `seo-score.mjs` (missing newer checks simply did not run) or
    say they are not comparable.
 
