@@ -6,7 +6,7 @@ scores are not comparable with older ones without re-scoring the old evidence.
 ## 2.6.0 — 2026-12-25 (rubric v6: scores change)
 
 ### Changed
-- **Deductions now depend on how many pages a problem affects (rubric v6).** Before, a check cost the same
+- Deductions now depend on how many pages a problem affects (rubric v6). Before, a check cost the same
   points whether it failed on one page or on every page. When a check runs on several pages, its deduction is now
   multiplied by 0.5 + 0.5 × failing pages / checked pages: one page in ten costs 0.55 of the deduction, every page
   costs all of it. Checks that run once for the whole site (robots.txt, sitemap, soft 404, host variants) and
