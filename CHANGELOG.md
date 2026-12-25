@@ -3,6 +3,13 @@
 Versions follow the scripts' `TOOL_VERSION` (written in every evidence file). A new rubric version means
 scores are not comparable with older ones without re-scoring the old evidence.
 
+## Unreleased
+
+- GitHub Action: when the site cannot be reached, the error annotation now gives the reason (DNS, connection
+  refused or reset, TLS, timeout) and says that a site can refuse a runner's network and still load elsewhere.
+  Before, it only said "could not be reached", which looked like a dead site. Suggested in a comment on the DEV.to
+  article. `seo-check` and the troubleshooting guide say the same.
+
 ## 2.6.0 — 2026-12-25 (rubric v6: scores change)
 
 ### Changed

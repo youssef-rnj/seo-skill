@@ -53,7 +53,7 @@ if (summary.unreachable) {
   const { error, ...evidence } = summary;
   if (opt('--out')) writeFileSync(opt('--out'), JSON.stringify(evidence, null, 2));
   if (flag('--json')) console.log(JSON.stringify(evidence, null, 2));
-  console.error(`seo-check: ${inputs[0]} could not be reached (${error}). No audit was possible; check the URL, DNS, firewall or VPN, then retry.`);
+  console.error(`seo-check: ${inputs[0]} could not be reached (${error}). No audit was possible from this machine; check the URL, DNS, firewall or VPN, then retry. A site can refuse one network (a CI runner, a cloud host) and load fine from another.`);
   process.exit(3); // no connection is open at this point
 }
 

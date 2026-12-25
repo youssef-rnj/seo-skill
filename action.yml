@@ -93,7 +93,12 @@ runs:
         # 1 = some checks failed, 3 with evidence = site unreachable: the score and the gate report it.
         # 2 = usage error, 3 without evidence = unexpected error: stop here.
         if [ "$code" -eq 2 ] || { [ "$code" -ge 3 ] && [ ! -s "$SEO_OUT/check.json" ]; }; then cat "$SEO_OUT/check.txt"; echo "::error title=seo-skill::seo-check failed with exit code $code (see the log above)"; exit "$code"; fi
-        if [ "$code" -eq 3 ]; then echo "::error title=seo-skill::$SEO_URL could not be reached; no audit was possible"; fi
+        if [ "$code" -eq 3 ]; then
+          # The reason (DNS, refused, reset, TLS, timeout) goes in the annotation: a site that blocks this runner's
+          # network can load fine elsewhere, and "unreachable" alone looks like a dead site.
+          reason=$(node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).results.find((x)=>x.data&&x.data.unreachable);console.log(r?r.detail.replace(/^site not reachable: /,''):'unknown')" "$SEO_OUT/check.json" 2>/dev/null || echo unknown)
+          echo "::error title=seo-skill::$SEO_URL could not be reached from this runner ($reason). No audit was possible. If the site loads from another network, it may block or rate-limit this runner's IP range (common with CDNs and WAFs for cloud hosts)."
+        fi
         tail -n 3 "$SEO_OUT/check.txt"
 
     - id: score

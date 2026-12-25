@@ -5,11 +5,7 @@ open an issue with the "Feature or new check" template.
 
 ## Next
 
-- **Releases**: tagged versions (`v2.2.0`…) so the GitHub Action can be pinned, and a GitHub Marketplace listing.
-- **npm package** so `npx seo-skill check …` works without `github:` (and without downloading the optional tools).
-- **hreflang from sitemaps and HTTP headers**: today only `<link rel="alternate">` in the HTML is read; sites that
-  declare hreflang only in the sitemap or in `Link` headers get no hreflang checks (no false failures, but no
-  coverage either).
+- A GitHub Marketplace listing for the Action (tagged releases and the npm package are done).
 - **Private-address guard after DNS resolution** (today: host names and IP literals only, see SECURITY.md).
 
 ## Accuracy
@@ -19,6 +15,9 @@ open an issue with the "Feature or new check" template.
 - A comparison benchmark: the same public pages audited by seo-skill and by other open-source tools, with
   every disagreement reviewed by hand and published.
 - A public list of confirmed false positives and how each was fixed.
+- Measured deductions for probable findings: record a verdict when someone checks a `FAIL?` result (real or false
+  positive), report the confirmation rate per rule, and let a rule's deduction follow that rate once it has enough
+  verdicts, instead of the flat 0.5 used today. Suggested in a comment on the DEV.to article.
 
 ## Checks under consideration
 
