@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { score, RULES, CAP } from '../lib/rubric.mjs';
+import { score, RULES, CAP, pageFactor } from '../lib/rubric.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const r = (check, result, extra = {}) => ({ check, url: extra.url ?? 'https://x.test/', result, confidence: extra.confidence ?? 'high', detail: extra.detail ?? '', data: extra.data });
@@ -43,6 +43,34 @@ test('one finding per check, probable counts half', () => {
   const img = s.findings.find((f) => f.check === 'images-size');
   assert.equal(img.status, 'Probable');
   assert.equal(s.categories.find((c) => c.key === 'images').score, 99); // low 2 × 0.5
+});
+
+test('v6: the deduction scales with the share of checked pages that fail', () => {
+  const pages = Array.from({ length: 10 }, (_, i) => `https://x.test/p${i}`);
+  const run = (failing) => score({ results: [...base, ...pages.map((url, i) => r('duplicate-title', i < failing ? 'fail' : 'pass', { url }))] });
+  const one = run(1);
+  const dup = one.findings.find((f) => f.check === 'duplicate-title');
+  assert.equal(dup.count, 1);
+  assert.equal(dup.checked, 10);
+  assert.equal(dup.factor, 0.55);
+  assert.equal(one.categories.find((c) => c.key === 'onpage').score, 96.15); // medium 7 × 0.55
+  const all = run(10).findings.find((f) => f.check === 'duplicate-title');
+  assert.equal(all.factor, 1);
+  assert.ok(run(10).raw < run(5).raw && run(5).raw < one.raw);
+});
+
+test('v6: site-wide checks, critical findings and unverified results', () => {
+  // A check with one result (site-wide) deducts in full.
+  assert.equal(pageFactor('soft-404', [r('soft-404', 'fail')], [r('soft-404', 'fail')], 'high').factor, 1);
+  // Critical findings deduct in full even on one page in ten.
+  const pages = Array.from({ length: 10 }, (_, i) => r('indexable', i ? 'pass' : 'fail', { url: `https://x.test/p${i}`, data: { important: true } }));
+  const crit = score({ results: [...base, ...pages] }).findings.find((f) => f.check === 'indexable');
+  assert.equal(crit.severity, 'critical');
+  assert.equal(crit.factor, 1);
+  // Information and not-verified results are not counted as checked pages.
+  const fails = [r('title', 'fail', { url: 'a' })];
+  const results = [...fails, r('title', 'info', { url: 'b' }), r('title', 'pass', { url: 'c', data: { notVerified: true } })];
+  assert.deepEqual(pageFactor('title', fails, results, 'medium'), { factor: 1, checked: 1 });
 });
 
 test('content is scored only when reviewed; judged findings are marked', () => {

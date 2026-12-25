@@ -1,8 +1,9 @@
-// Scoring rubric v5: every automated check maps to one finding with a fixed category, severity and basis.
+// Scoring rubric v6: every automated check maps to one finding with a fixed category, severity and basis.
+// v6: a finding's deduction scales with the share of checked pages it affects (see pageFactor).
 // The model adds only judged findings (content quality, Search Console data...), marked as judged.
 // Documented in references/audit-scoring.md; scripts/test/score.test.mjs checks that every rule is documented.
 
-export const RUBRIC = 'v5';
+export const RUBRIC = 'v6';
 export const CATEGORIES = {
   technical: { name: 'Technical', weight: 22, prefix: 'TECH' },
   content: { name: 'Content', weight: 23, prefix: 'CONT' },
@@ -15,6 +16,17 @@ export const CATEGORIES = {
 export const DEDUCTION = { critical: 40, high: 15, medium: 7, low: 2 };
 export const MULTIPLIER = { Confirmed: 1, Probable: 0.5 };
 export const CAP = 49;
+
+// v6: share of checked pages a finding affects. A check run on one page or the whole site deducts in full;
+// on several pages the deduction is 0.5 + 0.5 × failing pages / checked pages (one page in ten: 0.55).
+// Critical findings always deduct in full. Results not verified or information are not "checked".
+export function pageFactor(check, fails, results, severity) {
+  const checked = new Set(results.filter((r) => r.check === check && (r.result === 'pass' || r.result === 'fail') && !r.data?.notVerified).map((r) => r.url));
+  const affected = new Set(fails.map((r) => r.url));
+  for (const u of affected) checked.add(u);
+  const factor = severity === 'critical' || checked.size <= 1 ? 1 : 0.5 + (0.5 * affected.size) / checked.size;
+  return { factor: Math.round(factor * 1000) / 1000, checked: checked.size };
+}
 
 // Why a check matters, so best practices are never presented as ranking factors.
 export const BASIS = {
@@ -224,6 +236,7 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
     if (!out) continue;
     const status = fails.every((r) => r.confidence === 'medium') ? 'Probable' : 'Confirmed';
     const urls = [...new Set(fails.map((r) => r.url))];
+    const pf = pageFactor(check, fails, results, out.severity);
     findings.push({
       id: `${CATEGORIES[def.category].prefix}-${check}`,
       check,
@@ -238,6 +251,8 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
       basis: def.basis,
       urls: urls.slice(0, 20),
       count: urls.length,
+      checked: pf.checked,
+      factor: pf.factor,
       evidence: fails.slice(0, 3).map((r) => `${r.url}: ${r.detail}`),
       observedAt: fails[0].observedAt,
       impact: def.impact,
@@ -258,13 +273,13 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
   const categories = Object.entries(CATEGORIES).map(([key, c]) => {
     const scored = evidenced.has(key);
     const effectiveWeight = scored ? (c.weight * 100) / scoredWeight : 0;
-    const deductions = findings.filter((f) => f.category === key).reduce((s, f) => s + DEDUCTION[f.severity] * (MULTIPLIER[f.status] ?? 0), 0);
-    const value = scored ? Math.max(0, 100 - deductions) : null;
+    const deductions = findings.filter((f) => f.category === key).reduce((s, f) => s + DEDUCTION[f.severity] * (MULTIPLIER[f.status] ?? 0) * (f.factor ?? 1), 0);
+    const value = scored ? round(Math.max(0, 100 - deductions), 2) : null;
     return { key, name: c.name, weight: c.weight, effectiveWeight: round(effectiveWeight, 2), scored, score: value, weighted: scored ? round((value * effectiveWeight) / 100, 2) : null };
   });
   for (const f of findings) {
     const cat = categories.find((c) => c.key === f.category);
-    f.points = round((DEDUCTION[f.severity] * (MULTIPLIER[f.status] ?? 0) * cat.effectiveWeight) / 100, 2);
+    f.points = round((DEDUCTION[f.severity] * (MULTIPLIER[f.status] ?? 0) * (f.factor ?? 1) * cat.effectiveWeight) / 100, 2);
   }
   findings.sort((a, b) => b.points - a.points || a.id.localeCompare(b.id));
   const raw = categories.reduce((s, c) => s + (c.weighted ?? 0), 0);

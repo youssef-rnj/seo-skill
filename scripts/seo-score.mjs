@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// seo-score.mjs — computes the audit score (rubric v5) from evidence files. Same files, same score.
+// seo-score.mjs — computes the audit score (rubric v6) from evidence files. Same files, same score.
 //
 //   node scripts/seo-score.mjs --check check.json [--render render.json] [--judged judged.json] [--out score.json] [--md]
 //
