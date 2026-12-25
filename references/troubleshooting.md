@@ -4,7 +4,7 @@
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `seo-check: … could not be reached (…ENOTFOUND / ECONNREFUSED / timeout)`, exit code 3 | DNS, firewall, VPN, site down, wrong URL | Open the URL in a browser from the same machine; check DNS and VPN. The evidence file is still written (`unreachable: true`) and the score says "not scored" |
+| `seo-check: … could not be reached (…ENOTFOUND / ECONNREFUSED / timeout)`, exit code 3 | DNS, firewall, VPN, site down, wrong URL, or a CDN/WAF that refuses this network (common for CI runners and cloud hosts) | Open the URL in a browser from the same machine; check DNS and VPN. In GitHub Actions the error annotation gives the reason; if the site loads from another network, it is blocking the runner, not down. The evidence file is still written (`unreachable: true`) and the score says "not scored" |
 | `seo-check: unknown option --x` or `--limit must be at least 1`, exit code 2 | Typo or invalid value | Run the script without arguments to see the options; values are checked before any request |
 | `unexpected error … This is a bug`, exit code 3 | A bug in seo-skill | Open an issue with the command and the first lines of the message (keys are removed from it) |
 | `Cannot find module …/scripts/seo-check.mjs` | Run from the website's folder with a path relative to it | Use the skill folder path: `node <skill>/scripts/seo-check.mjs …` (`SKILL.md` explains `<skill>`) |
