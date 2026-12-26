@@ -72,7 +72,9 @@ of every response (`--save-html DIR` keeps the HTML itself). Keep them with the 
 | `facts-*` (`--facts`) | JSON-LD name, phone, address and sameAs match `seo/facts.md`; phone visible in the page |
 | `tech`, `languages`, `llms.txt`, `lcp-image`, `duplicate-responsive`, `meta-refresh`, `semantic-main`, `hreflang-x-default` | Information only |
 
-`FAIL?` in the text output = medium confidence (probable): confirm before reporting it as confirmed.
+`FAIL?` in the text output = medium confidence (probable): confirm before reporting it as confirmed. Once checked,
+record the result with `seo-skill verdict <ID> <url> real|false-positive` (written to `seo/verdicts.json`) and score
+with `--verdicts seo/verdicts.json`, so the same false positive is not reported again.
 `not verified: 429` = the site rate-limited the run: rerun with `--delay 2000`; never report it as broken.
 
 **Exit codes** (every script): `0` done and nothing failed · `1` some checks (or the gate) failed · `2` usage error

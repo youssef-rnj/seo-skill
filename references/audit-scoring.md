@@ -203,6 +203,12 @@ unverifiable external links, multiple `<h1>` and skipped heading levels (accessi
    of it. A check that ran once (robots.txt, sitemap, soft 404, host variants) and every critical finding
    deduct in full. Information and not-verified results are not checked pages. The report shows the pages as
    `failing/checked`. Practice: a site-wide template problem and a single stray page should not cost the same.
+2c. **Verdicts** (optional, `--verdicts seo/verdicts.json`): after someone checks a probable result by hand,
+   `seo-skill verdict <ID> <url> real|false-positive` records it. When scoring with that file, a probable result
+   recorded as a false positive becomes information (no deduction), and one recorded as real counts as
+   `Confirmed`. A rule with 10 or more verdicts deducts its confirmation rate (real / all verdicts) for its other
+   probable findings instead of 0.5. Confirmed results are never changed by a verdict: a wrong confirmed result is
+   a bug to report. Without a verdicts file the score is unchanged.
 3. A category with no evidence (e.g. Performance without `seo-render.mjs`, Content without a review) is
    **not scored**; its weight is spread over the scored categories in proportion. Missing data never
    deducts points. The report states it. Results that could not be verified (`data.notVerified`: rate limited,

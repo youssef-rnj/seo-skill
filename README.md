@@ -59,7 +59,7 @@ method is in [references/audit-scoring.md](references/audit-scoring.md).
 | | How | For |
 |---|---|---|
 | Agent skill | `seo-skill install`, then talk to your agent | The full workflow: audit, approved fixes, validation, before/after report |
-| Command line | `seo-skill audit` (evidence, score and a Markdown, JSON or HTML report), `compare`, `check`, `score`, `history`, `gate`, `logs` | Scripts, cron jobs, quick checks |
+| Command line | `seo-skill audit` (evidence, score and a Markdown, JSON or HTML report), `compare`, `check`, `score`, `history`, `gate`, `verdict`, `logs` | Scripts, cron jobs, quick checks |
 | GitHub Action | `uses: youssef-rnj/seo-skill@main` | Failing a pull request on new SEO problems or a lower score |
 
 ```yaml
