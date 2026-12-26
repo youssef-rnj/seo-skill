@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { trace, chainText, sha256, setDelay, setAuditedOrigin, rateLimitedCount, DEFAULT_UA, BROWSER_UA, TOOL_VERSION, RUBRIC_VERSION } from './http.mjs';
 import { parseHtml, jsonldTypes, snippetDirectives, classifyImage, visibleText, mainText, responsiveBlocks } from './html.mjs';
 import { parseRobots, robotsAllows, CRAWLERS } from './robots.mjs';
+import { botProtection } from './botblock.mjs';
 import { parseFacts, compareFacts } from './facts.mjs';
 import { parseSitemap, lastmodNotes } from './sitemap.mjs';
 import { checkStructuredData, idIndex } from './schema.mjs';
@@ -120,6 +121,11 @@ function mergeAlternates(q, f, url) {
 }
 async function sitemapUrls(url, depth = 0, { quiet = false } = {}) {
   const t = await trace(url);
+  const shield = t.final && botProtection(t.final);
+  if (shield) {
+    if (!quiet) add('sitemap', url, 'info', `not verified: ${shield} bot protection answered ${t.final.status}`, { data: { botProtection: shield, notVerified: true } });
+    return null;
+  }
   if (!t.final || t.final.status !== 200 || !t.final.body) {
     if (!quiet) add('sitemap', url, 'fail', `not reachable or empty: ${chainText(t) || t.error}`);
     return null;
@@ -160,6 +166,13 @@ async function checkPage(url, { important = false, inSitemap = false } = {}) {
     // Rate limited even after retries: nothing is known about the page. Never reported as broken.
     add('status', url, 'info', `not verified: 429 Too Many Requests after retries (${chain}); rerun later or with --delay 2000`, { data: { important, rateLimited: true, notVerified: true } });
     pageInfo.set(url, { url, finalUrl: f.url, status: 429 });
+    return;
+  }
+  const shield = botProtection(f);
+  if (shield) {
+    // A challenge or block page from a CDN or firewall: nothing is known about the page itself.
+    add('status', url, 'info', `not verified: ${shield} bot protection answered ${f.status} (${chain}); the page may load for browsers and search engines. Check it in a browser or with Search Console URL Inspection`, { data: { important, status: f.status, botProtection: shield, notVerified: true } });
+    pageInfo.set(url, { url, finalUrl: f.url, status: f.status, botProtection: shield });
     return;
   }
   // 404/410 on a URL given by hand is only information (right for removed pages); in the sitemap it fails.
@@ -235,6 +248,9 @@ if (robotsStatus === 200) {
 } else if (robotsStatus === 429) {
   robotsKnown = false;
   add('robots.txt', `${origin}/robots.txt`, 'info', 'not verified: 429 Too Many Requests after retries', { data: { notVerified: true } });
+} else if (botProtection(robotsTrace.final)) {
+  robotsKnown = false;
+  add('robots.txt', `${origin}/robots.txt`, 'info', `not verified: ${botProtection(robotsTrace.final)} bot protection answered ${robotsStatus}; the crawl rules are unknown`, { data: { notVerified: true } });
 } else if (robotsStatus >= 400 && robotsStatus < 500) {
   add('robots.txt', `${origin}/robots.txt`, 'info', `status ${robotsStatus}: Google treats a 4xx robots.txt as no robots.txt (every URL may be crawled)${[401, 403].includes(robotsStatus) ? '; a 401/403 can also mean bot protection refuses this user agent' : ''}`);
 } else {

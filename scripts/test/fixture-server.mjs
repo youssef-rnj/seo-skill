@@ -24,6 +24,11 @@ function startExternal() {
       res.writeHead(429, { 'content-type': 'text/plain', 'retry-after': '0' });
       return res.end('slow down');
     }
+    if (req.url === '/shielded') {
+      // A Cloudflare-style challenge page: bot protection, not a broken page.
+      res.writeHead(403, { 'content-type': 'text/html', server: 'cloudflare', 'cf-mitigated': 'challenge' });
+      return res.end('<!doctype html><title>Just a moment...</title><div id="challenge-platform"></div>');
+    }
     res.writeHead(404, { 'content-type': 'text/html' });
     res.end('not found');
   });
