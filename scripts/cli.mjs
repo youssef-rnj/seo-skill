@@ -20,6 +20,7 @@ const COMMANDS = {
   diff: ['seo-diff.mjs', 'Before/after report from two evidence sets.'],
   history: ['seo-history.mjs', 'Run history: add, list, compare, recurring.'],
   gate: ['seo-gate.mjs', 'Pass/fail for CI from a score (and a baseline).'],
+  verdict: ['seo-verdict.mjs', 'Record whether a probable finding was real or a false positive; --list shows rates per rule.'],
   logs: ['seo-logs.mjs', 'Crawler hits and AI referrals from an access log (local file).'],
   citations: ['seo-citations.mjs', 'AI citation panel (billed: dry run unless --yes).'],
   demo: ['demo.mjs', 'Audit a local demo site with known defects (no network).'],

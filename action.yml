@@ -25,6 +25,10 @@ inputs:
     description: 'Finding IDs that are deliberate on this site, comma-separated (for example TECH-indexable on a staging site that is noindexed on purpose). They stay in the report, marked expected, and never fail the gate; min-score still applies.'
     required: false
     default: ''
+  verdicts:
+    description: 'Path to a verdicts file written by seo-skill verdict (optional). Probable findings recorded as false positives are dropped, real ones count as confirmed, and a rule with 10 or more verdicts deducts its confirmation rate instead of 0.5.'
+    required: false
+    default: ''
   min-score:
     description: 'Fail when the score is below this number (empty = no minimum).'
     required: false
@@ -109,8 +113,11 @@ runs:
       shell: bash
       env:
         SEO_OUT: ${{ inputs.output-dir }}
+        SEO_VERDICTS: ${{ inputs.verdicts }}
       run: |
-        node "$GITHUB_ACTION_PATH/scripts/seo-score.mjs" --check "$SEO_OUT/check.json" --out "$SEO_OUT/score.json" --md > "$SEO_OUT/report.md"
+        vargs=()
+        if [ -n "$SEO_VERDICTS" ]; then vargs=(--verdicts "$SEO_VERDICTS"); fi
+        node "$GITHUB_ACTION_PATH/scripts/seo-score.mjs" --check "$SEO_OUT/check.json" "${vargs[@]}" --out "$SEO_OUT/score.json" --md > "$SEO_OUT/report.md"
         echo "score=$(node -e "const t=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).total;console.log(t===null?'':t)" "$SEO_OUT/score.json")" >> "$GITHUB_OUTPUT"
         echo "report=$SEO_OUT/report.md" >> "$GITHUB_OUTPUT"
         echo "score-json=$SEO_OUT/score.json" >> "$GITHUB_OUTPUT"

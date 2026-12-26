@@ -18,6 +18,7 @@ choose. Read-only: GET and HEAD requests only. No `npm install`: the checker has
 | `limit` | `50` | Sitemap URLs checked |
 | `fail-on` | `critical` | `none`, `critical` (a confirmed critical flag: home unreachable, important pages `noindex` or blocked, canonical to another host…), `high` (any confirmed critical or high finding), `new` (a finding the baseline did not have), `worse` (new, or an existing finding on more pages, more severe or newly confirmed), `regression` (score below the baseline) |
 | `expect` | empty | Finding IDs that are deliberate on this site, comma-separated, e.g. `TECH-indexable` on a staging site that is noindexed on purpose. They stay in the report, marked "expected", and never fail the gate. `min-score` still counts them, because they lower the score |
+| `verdicts` | empty | Path to a verdicts file in your repository, written by `seo-skill verdict`. Probable findings recorded as false positives are dropped, real ones count as confirmed, and a rule with 10 or more verdicts deducts its confirmation rate instead of 0.5 |
 | `min-score` | empty | Also fail below this score |
 | `baseline-score` | empty | A previous `score.json`, needed by `new` and `regression` |
 | `output-dir` | `seo-report` | Where `check.json`, `score.json`, `report.md` and `gate.md` are written |

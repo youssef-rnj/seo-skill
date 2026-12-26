@@ -12,6 +12,10 @@ export function toMarkdown(r) {
   if (cov) {
     lines.push(`**Data coverage**: ${cov.pages} page(s) checked; ${cov.scoredWeight} of 100 weight points have evidence${cov.notScored.length ? ` (not scored: ${cov.notScored.join(', ')}; their weight is spread over the others, nothing is deducted for missing data)` : ''}.`);
     if (cov.notRun.length) lines.push(`Not run: ${cov.notRun.map((g) => `${g.name} (${g.how})`).join('; ')}.`);
+    if (r.verdicts) {
+      const used = r.verdicts.rules.filter((x) => x.used);
+      lines.push(`**Verdicts**: ${r.verdicts.recorded} recorded, ${r.verdicts.applied} applied to this audit (false positives dropped, real ones confirmed).${used.length ? ` Probable findings of ${used.map((x) => `${x.check} (rate ${x.rate}, ${x.total} verdicts)`).join(', ')} deduct their confirmation rate instead of 0.5.` : ` No rule has ${r.verdicts.minPerRule} verdicts yet, so probable findings still deduct 0.5.`}`);
+    }
     lines.push('');
   }
   lines.push('| Category | Weight | Effective weight | Score | Weighted |', '|---|---|---|---|---|');

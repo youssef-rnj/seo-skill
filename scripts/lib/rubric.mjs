@@ -3,6 +3,8 @@
 // The model adds only judged findings (content quality, Search Console data...), marked as judged.
 // Documented in references/audit-scoring.md; scripts/test/score.test.mjs checks that every rule is documented.
 
+import { applyVerdicts, verdictRates, MIN_VERDICTS } from './verdicts.mjs';
+
 export const RUBRIC = 'v6';
 export const CATEGORIES = {
   technical: { name: 'Technical', weight: 22, prefix: 'TECH' },
@@ -223,7 +225,12 @@ export const FIX_KINDS = {
 };
 export const fixKind = (check) => FIX_KINDS[check] ?? 'code';
 
-export function score({ results, judged = { reviewed: [], findings: [] } }) {
+// verdicts: optional list from a verdicts file (lib/verdicts.mjs). Without it the score is unchanged.
+export function score({ results: input, judged = { reviewed: [], findings: [] }, verdicts = [] }) {
+  const { results, applied } = verdicts.length ? applyVerdicts(input, verdicts) : { results: input, applied: 0 };
+  const rates = verdictRates(verdicts);
+  // Deduction share for a probable finding: the rule's confirmation rate once it has enough verdicts, else 0.5.
+  const multiplier = (f) => (f.status === 'Probable' && f.probableWeight != null ? f.probableWeight : MULTIPLIER[f.status] ?? 0);
   const findings = [];
   const byCheck = new Map();
   for (const r of results) {
@@ -237,6 +244,7 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
     const status = fails.every((r) => r.confidence === 'medium') ? 'Probable' : 'Confirmed';
     const urls = [...new Set(fails.map((r) => r.url))];
     const pf = pageFactor(check, fails, results, out.severity);
+    const vr = rates.get(check);
     findings.push({
       id: `${CATEGORIES[def.category].prefix}-${check}`,
       check,
@@ -260,6 +268,8 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
       verify: def.verify,
       fixKind: fixKind(check),
       agentFixable: fixKind(check) === 'code',
+      ...(vr ? { verdicts: { real: vr.real, falsePositive: vr.falsePositive } } : {}),
+      ...(vr && vr.total >= MIN_VERDICTS && status === 'Probable' ? { probableWeight: vr.rate } : {}),
     });
   }
   for (const j of judged.findings || []) {
@@ -273,13 +283,13 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
   const categories = Object.entries(CATEGORIES).map(([key, c]) => {
     const scored = evidenced.has(key);
     const effectiveWeight = scored ? (c.weight * 100) / scoredWeight : 0;
-    const deductions = findings.filter((f) => f.category === key).reduce((s, f) => s + DEDUCTION[f.severity] * (MULTIPLIER[f.status] ?? 0) * (f.factor ?? 1), 0);
+    const deductions = findings.filter((f) => f.category === key).reduce((s, f) => s + DEDUCTION[f.severity] * multiplier(f) * (f.factor ?? 1), 0);
     const value = scored ? round(Math.max(0, 100 - deductions), 2) : null;
     return { key, name: c.name, weight: c.weight, effectiveWeight: round(effectiveWeight, 2), scored, score: value, weighted: scored ? round((value * effectiveWeight) / 100, 2) : null };
   });
   for (const f of findings) {
     const cat = categories.find((c) => c.key === f.category);
-    f.points = round((DEDUCTION[f.severity] * (MULTIPLIER[f.status] ?? 0) * (f.factor ?? 1) * cat.effectiveWeight) / 100, 2);
+    f.points = round((DEDUCTION[f.severity] * multiplier(f) * (f.factor ?? 1) * cat.effectiveWeight) / 100, 2);
   }
   findings.sort((a, b) => b.points - a.points || a.id.localeCompare(b.id));
   const raw = categories.reduce((s, c) => s + (c.weighted ?? 0), 0);
@@ -290,7 +300,7 @@ export function score({ results, judged = { reviewed: [], findings: [] } }) {
   const unreachable = results.some((r) => r.data?.unreachable);
   const notScored = unreachable || cov.scoredWeight === 0 || cov.pages === 0;
   const total = notScored ? null : criticalFlags.length ? Math.min(CAP, Math.round(raw)) : Math.round(raw);
-  return { rubric: RUBRIC, total, raw: notScored ? null : round(raw, 2), notScoredReason: notScored ? (unreachable ? 'site not reachable' : cov.pages === 0 ? 'no page was checked' : 'no category has evidence') : null, capped: !notScored && criticalFlags.length > 0 && Math.round(raw) > CAP, criticalFlags, investigateFirst: investigate, categories, coverage: cov, findings };
+  return { rubric: RUBRIC, total, raw: notScored ? null : round(raw, 2), notScoredReason: notScored ? (unreachable ? 'site not reachable' : cov.pages === 0 ? 'no page was checked' : 'no category has evidence') : null, capped: !notScored && criticalFlags.length > 0 && Math.round(raw) > CAP, criticalFlags, investigateFirst: investigate, categories, coverage: cov, findings, ...(verdicts.length ? { verdicts: { recorded: verdicts.length, applied, minPerRule: MIN_VERDICTS, rules: [...rates].map(([check, r]) => ({ check, ...r, used: r.total >= MIN_VERDICTS })) } } : {}) };
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;

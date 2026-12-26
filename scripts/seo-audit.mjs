@@ -13,12 +13,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runAudit, AUDIT_OPTIONS } from './lib/audit.mjs';
 import { score } from './lib/rubric.mjs';
+import { parseVerdicts } from './lib/verdicts.mjs';
 import { toMarkdown, toHtml } from './lib/report.mjs';
 import { evaluateGate, FAIL_ON } from './lib/gate.mjs';
 import { TOOL_VERSION } from './lib/http.mjs';
 import { parseArgs, parseSiteUrl, handleErrors, UsageError } from './lib/args.mjs';
 
-const USAGE = 'Usage: seo-skill audit <url> [--format md|json|html] [--out-dir DIR] [--fail-on none|critical|high|new|worse|regression] [--min-score N] [--baseline score.json] [--expect ID,ID] [seo-check options: --hosts --links --external --ai-bots --limit N --delay MS --facts FILE --redirect-map FILE --quiet]';
+const USAGE = 'Usage: seo-skill audit <url> [--format md|json|html] [--out-dir DIR] [--fail-on none|critical|high|new|worse|regression] [--min-score N] [--baseline score.json] [--expect ID,ID] [--verdicts FILE] [seo-check options: --hosts --links --external --ai-bots --limit N --delay MS --facts FILE --redirect-map FILE --quiet]';
 const onError = handleErrors('seo-audit', USAGE);
 const argv = process.argv.slice(2);
 let parsed;
@@ -31,6 +32,7 @@ try {
     '--fail-on': { type: 'choice', choices: FAIL_ON },
     '--min-score': { type: 'number', min: 0, max: 100 },
     '--expect': { type: 'string' },
+    '--verdicts': { type: 'file' },
     '--baseline': { type: 'file' },
   });
   inputs = parsed.positionals.map(parseSiteUrl);
@@ -46,7 +48,8 @@ const progress = (msg) => {
 const evidence = await runAudit(inputs, parsed, { optionNames: argv.filter((a) => a.startsWith('--')), progress });
 const { error, ...cleanEvidence } = evidence;
 if (evidence.unreachable) console.error(`seo-skill audit: ${inputs[0]} could not be reached (${error}). The report says "not scored".`);
-const result = score({ results: evidence.results });
+const verdicts = parsed.has('--verdicts') ? parseVerdicts(JSON.parse(readFileSync(parsed.get('--verdicts'), 'utf8'))) : [];
+const result = score({ results: evidence.results, verdicts });
 const report = { tool: 'seo-score (seo-skill audit)', ...result, site: inputs[0], evidenceDate: evidence.startedAt, inputs: [], computedAt: new Date().toISOString() };
 const meta = { site: inputs[0], startedAt: evidence.startedAt, tool: `seo-skill ${TOOL_VERSION}` };
 const json = {

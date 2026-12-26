@@ -109,3 +109,59 @@ test('seo-score and seo-diff CLIs produce a before/after report', () => {
   assert.match(md, /\| OAI-SearchBot \| search \| 3\/3 → 0\/3 \|/);
   assert.match(md, /sha256 [0-9a-f]{64}/);
 });
+
+test('verdicts: false positives are dropped, real ones confirmed, nothing changes without a file', () => {
+  const input = [...base, r('images-size', 'fail', { confidence: 'medium' })];
+  assert.deepEqual(score({ results: input, verdicts: [] }), score({ results: input }));
+  const fp = score({ results: input, verdicts: [{ check: 'images-size', url: 'https://x.test/', verdict: 'false-positive' }] });
+  assert.equal(fp.findings.find((f) => f.check === 'images-size'), undefined);
+  assert.equal(fp.categories.find((c) => c.key === 'images').score, 100);
+  assert.equal(fp.verdicts.applied, 1);
+  const real = score({ results: input, verdicts: [{ check: 'images-size', url: 'https://x.test/', verdict: 'real' }] });
+  assert.equal(real.findings.find((f) => f.check === 'images-size').status, 'Confirmed');
+  assert.equal(real.categories.find((c) => c.key === 'images').score, 98); // low 2 × 1
+});
+
+test('verdicts: a rule with 10 or more verdicts deducts its confirmation rate instead of 0.5', () => {
+  const input = [...base, r('images-size', 'fail', { confidence: 'medium' })];
+  const others = (n, real) => Array.from({ length: n }, (_, i) => ({ check: 'images-size', url: `https://other.test/${i}`, verdict: i < real ? 'real' : 'false-positive' }));
+  const nine = score({ results: input, verdicts: others(9, 9) });
+  assert.equal(nine.categories.find((c) => c.key === 'images').score, 99); // still 0.5
+  const ten = score({ results: input, verdicts: others(10, 8) });
+  const img = ten.findings.find((f) => f.check === 'images-size');
+  assert.equal(img.status, 'Probable');
+  assert.equal(img.probableWeight, 0.8);
+  assert.deepEqual(img.verdicts, { real: 8, falsePositive: 2 });
+  assert.equal(ten.categories.find((c) => c.key === 'images').score, 98.4); // low 2 × 0.8
+  assert.equal(ten.verdicts.rules[0].used, true);
+});
+
+test('verdicts never change a confirmed failure', () => {
+  const input = [...base, r('duplicate-title', 'fail')];
+  const s = score({ results: input, verdicts: [{ check: 'duplicate-title', url: 'https://x.test/', verdict: 'false-positive' }] });
+  assert.equal(s.findings.find((f) => f.check === 'duplicate-title').status, 'Confirmed');
+  assert.equal(s.verdicts.applied, 0);
+});
+
+test('seo-verdict records, replaces and lists verdicts; scoring reads the file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seo-verdict-'));
+  const file = join(dir, 'seo', 'verdicts.json');
+  const run = (...a) => execFileSync(process.execPath, [join(here, '..', 'seo-verdict.mjs'), ...a, '--file', file], { encoding: 'utf8' });
+  assert.match(run('IMG-images-size', 'https://x.test/', 'real'), /images-size on https:\/\/x\.test\/ is real/);
+  run('images-size', 'https://x.test/', 'false-positive', '--note', 'sized by CSS');
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(saved.verdicts.length, 1);
+  assert.equal(saved.verdicts[0].verdict, 'false-positive');
+  assert.equal(saved.verdicts[0].note, 'sized by CSS');
+  assert.match(run('--list'), /\| images-size \| 0 \| 1 \| 0 \| no \(1\/10\) \|/);
+  assert.throws(() => run('nope', 'https://x.test/', 'real'), (e) => e.status === 2);
+  assert.throws(() => run('images-size', 'https://x.test/', 'maybe'), (e) => e.status === 2);
+  assert.match(run('duplicate-content', 'https://x.test/a , https://x.test/b', 'real'), /duplicate-content/);
+  assert.throws(() => run('duplicate-content', 'not a url , https://x.test/b', 'real'), (e) => e.status === 2);
+  const check = join(dir, 'check.json');
+  writeFileSync(check, JSON.stringify({ tool: 'seo-check', results: [...base, r('images-size', 'fail', { confidence: 'medium' })] }));
+  const out = JSON.parse(execFileSync(process.execPath, [join(here, '..', 'seo-score.mjs'), '--check', check, '--verdicts', file, '--out', join(dir, 's.json')], { encoding: 'utf8' }) || readFileSync(join(dir, 's.json'), 'utf8'));
+  assert.equal(out.findings.find((f) => f.check === 'images-size'), undefined);
+  assert.equal(out.verdicts.applied, 1);
+  assert.ok(out.inputs.some((i) => i.tool === 'verdicts'));
+});

@@ -5,6 +5,13 @@ scores are not comparable with older ones without re-scoring the old evidence.
 
 ## Unreleased
 
+- Verdicts on probable findings. After checking a `FAIL?` result by hand, `seo-skill verdict <ID> <url>
+  real|false-positive` records it in `seo/verdicts.json`, and `--list` shows the confirmation rate of each rule.
+  Scoring with `--verdicts` (`seo-skill score`, `seo-skill audit`, Action input `verdicts`) drops results recorded
+  as false positives and counts real ones as confirmed. Once a rule has 10 verdicts, its other probable findings
+  deduct that rule's confirmation rate instead of a flat 0.5. Confirmed results are never changed by a verdict.
+  Without a verdicts file nothing changes, so the rubric stays v6. Suggested by a reader on the DEV.to article.
+
 - Pages behind bot protection are "not verified" instead of broken. A 401, 403, 405, 429 or 503 that comes from a
   CDN or firewall challenge (Cloudflare, Vercel, AWS WAF, DataDome, Sucuri, Imperva, Akamai, HUMAN) used to be
   reported as a page not answering 200, a critical finding on the home page. It is now information with
