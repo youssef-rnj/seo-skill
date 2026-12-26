@@ -18,7 +18,7 @@ import { evaluateGate, FAIL_ON } from './lib/gate.mjs';
 import { TOOL_VERSION } from './lib/http.mjs';
 import { parseArgs, parseSiteUrl, handleErrors, UsageError } from './lib/args.mjs';
 
-const USAGE = 'Usage: seo-skill audit <url> [--format md|json|html] [--out-dir DIR] [--fail-on none|critical|high|new|worse|regression] [--min-score N] [--baseline score.json] [seo-check options: --hosts --links --external --ai-bots --limit N --delay MS --facts FILE --redirect-map FILE --quiet]';
+const USAGE = 'Usage: seo-skill audit <url> [--format md|json|html] [--out-dir DIR] [--fail-on none|critical|high|new|worse|regression] [--min-score N] [--baseline score.json] [--expect ID,ID] [seo-check options: --hosts --links --external --ai-bots --limit N --delay MS --facts FILE --redirect-map FILE --quiet]';
 const onError = handleErrors('seo-audit', USAGE);
 const argv = process.argv.slice(2);
 let parsed;
@@ -30,6 +30,7 @@ try {
     '--out-dir': { type: 'string' },
     '--fail-on': { type: 'choice', choices: FAIL_ON },
     '--min-score': { type: 'number', min: 0, max: 100 },
+    '--expect': { type: 'string' },
     '--baseline': { type: 'file' },
   });
   inputs = parsed.positionals.map(parseSiteUrl);
@@ -70,7 +71,7 @@ console.log(formats[parsed.get('--format', 'md')]());
 let code = evidence.unreachable ? 3 : 0;
 if (!evidence.unreachable && (parsed.has('--fail-on') || parsed.has('--min-score'))) {
   const baseline = parsed.has('--baseline') ? JSON.parse(readFileSync(parsed.get('--baseline'), 'utf8')) : null;
-  const gate = evaluateGate(report, baseline, { failOn: parsed.get('--fail-on', 'none'), minScore: parsed.get('--min-score', null) });
+  const gate = evaluateGate(report, baseline, { failOn: parsed.get('--fail-on', 'none'), minScore: parsed.get('--min-score', null), expect: parsed.get('--expect', '') });
   if (!gate.pass) {
     console.error(`seo-skill audit: gate failed:\n${gate.reasons.map((r) => `- ${r}`).join('\n')}`);
     code = 1;

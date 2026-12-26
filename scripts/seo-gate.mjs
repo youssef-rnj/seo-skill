@@ -2,7 +2,9 @@
 // seo-gate.mjs — pass/fail decision for CI from a score file, optionally against a baseline score.
 //
 //   node scripts/seo-gate.mjs --score score.json [--baseline baseline-score.json] [--min-score N]
-//        [--fail-on none|critical|high|new|worse|regression] [--summary FILE]
+//        [--fail-on none|critical|high|new|worse|regression] [--expect ID,ID] [--summary FILE]
+// --expect: finding IDs that are deliberate on this site, e.g. TECH-indexable for a staging site that is noindexed
+//   on purpose. They stay in the summary, marked "expected", and never fail the gate (--min-score still applies).
 //
 // --fail-on (default "critical"):
 //   none         never fail on findings (only --min-score can fail)
@@ -15,10 +17,10 @@
 // Exit code 0 = pass, 1 = gate failed, 2 = usage error. Read-only: it never requests anything.
 
 import { appendFileSync, readFileSync } from 'node:fs';
-import { evaluateGate } from './lib/gate.mjs';
+import { evaluateGate, parseExpect } from './lib/gate.mjs';
 import { parseArgs, handleErrors, UsageError } from './lib/args.mjs';
 
-const USAGE = 'Usage: node scripts/seo-gate.mjs --score score.json [--baseline baseline-score.json] [--min-score N] [--fail-on none|critical|high|new|regression] [--summary FILE] [--annotations]';
+const USAGE = 'Usage: node scripts/seo-gate.mjs --score score.json [--baseline baseline-score.json] [--min-score N] [--fail-on none|critical|high|new|worse|regression] [--expect ID,ID] [--summary FILE] [--annotations]';
 const onError = handleErrors('seo-gate', USAGE);
 const usage = (msg) => onError(new UsageError(msg ?? 'missing arguments'));
 let parsed;
@@ -29,6 +31,7 @@ try {
     '--min-score': { type: 'number', min: 0, max: 100 },
     '--fail-on': { type: 'choice', choices: ['none', 'critical', 'high', 'new', 'worse', 'regression'] },
     '--summary': { type: 'string' },
+    '--expect': { type: 'string' },
     '--annotations': { type: 'flag' },
   });
   if (!parsed.has('--score')) throw new UsageError('--score is required');
@@ -45,7 +48,9 @@ if (['new', 'worse', 'regression'].includes(failOn) && !baseline) usage(`--fail-
 const minScore = opt('--min-score', null);
 const fmt = (t) => (t === null || t === undefined ? 'not scored' : `${t}/100`);
 
-const { pass, reasons, cmp } = evaluateGate(score, baseline, { failOn, minScore });
+const expect = parseExpect(opt('--expect', ''));
+const { pass, reasons, cmp, expected } = evaluateGate(score, baseline, { failOn, minScore, expect });
+const isExpected = (f) => expect.includes(f.id);
 
 // GitHub workflow annotations (--annotations): confirmed critical/high findings as errors, the others as
 // warnings, at most 10 of each (GitHub shows 10 per type per step). Escaping follows the workflow-command format.
@@ -53,7 +58,7 @@ if (parsed.has('--annotations')) {
   const data = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   const prop = (s) => data(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
   const line = (kind, f) => `::${kind} title=${prop(`SEO ${f.id} (${f.severity}, ${f.status})`)}::${data(`${f.title}: ${f.count ?? f.urls?.length ?? ''} page(s), e.g. ${f.urls?.[0] ?? ''}${f.fix ? `. Fix: ${f.fix}` : ''}`)}`;
-  const isError = (f) => f.status === 'Confirmed' && (f.severity === 'critical' || f.severity === 'high');
+  const isError = (f) => f.status === 'Confirmed' && (f.severity === 'critical' || f.severity === 'high') && !isExpected(f);
   for (const f of score.findings.filter(isError).slice(0, 10)) console.log(line('error', f));
   for (const f of score.findings.filter((f) => !isError(f)).slice(0, 10)) console.log(line('warning', f));
   if (score.total === null) console.log(`::error title=${prop('SEO not scored')}::${data(score.notScoredReason ?? 'no evidence')}`);
@@ -63,10 +68,14 @@ L.push(`Score **${fmt(score.total)}** (rubric ${score.rubric}${baseline && cmp?.
 if (score.coverage) L.push(`Coverage: ${score.coverage.pages} page(s), ${score.coverage.scoredWeight}/100 weight with evidence${score.coverage.notRun?.length ? `; not run: ${score.coverage.notRun.map((g) => g.name).join(', ')}` : ''}`);
 L.push('');
 if (!pass) L.push('**Why it failed**', '', ...reasons.map((r) => `- ${r}`), '');
+if (expect.length) {
+  const missing = expect.filter((id) => !expected.some((f) => f.id === id));
+  L.push(`Expected on this site (never fail the gate): ${expect.join(', ')}${missing.length ? ` (not found in this audit: ${missing.join(', ')})` : ''}`, '');
+}
 if (cmp?.comparable) L.push(`New: ${cmp.appeared.length} · Worse: ${cmp.worse.length} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
 if (score.findings.length) {
   L.push('| ID | Status | Severity | Basis | Pages | Finding |', '|---|---|---|---|---|---|');
-  for (const f of score.findings.slice(0, 25)) L.push(`| ${f.id} | ${f.status} | ${f.severity} | ${f.basis ?? ''} | ${f.count ?? ''} | ${f.title} |`);
+  for (const f of score.findings.slice(0, 25)) L.push(`| ${f.id} | ${f.status}${isExpected(f) ? ' (expected)' : ''} | ${f.severity} | ${f.basis ?? ''} | ${f.count ?? ''} | ${f.title} |`);
   if (score.findings.length > 25) L.push(`| … | | | | | ${score.findings.length - 25} more in the score file |`);
 } else L.push('No finding.');
 L.push('', 'Internal audit metric from seo-skill (not a Google score). Evidence and full report are in the job artifacts.');

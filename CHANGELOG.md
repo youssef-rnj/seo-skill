@@ -5,6 +5,14 @@ scores are not comparable with older ones without re-scoring the old evidence.
 
 ## Unreleased
 
+- Pages behind bot protection are "not verified" instead of broken. A 401, 403, 405, 429 or 503 that comes from a
+  CDN or firewall challenge (Cloudflare, Vercel, AWS WAF, DataDome, Sucuri, Imperva, Akamai, HUMAN) used to be
+  reported as a page not answering 200, a critical finding on the home page. It is now information with
+  `notVerified`, and the same applies to robots.txt and sitemaps. The checker never tries to get past the
+  protection. Prompted by a reader's comment on the DEV.to article about runners being refused.
+- Gate: `--expect ID,ID` (Action input `expect`) lists findings that are deliberate on this site, such as
+  `TECH-indexable` on a staging site that is noindexed on purpose. They stay in the report, marked "expected",
+  and never fail the gate; `--min-score` still counts them. Suggested in a comment on the DEV.to article.
 - GitHub Action: when the site cannot be reached, the error annotation now gives the reason (DNS, connection
   refused or reset, TLS, timeout) and says that a site can refuse a runner's network and still load elsewhere.
   Before, it only said "could not be reached", which looked like a dead site. Suggested in a comment on the DEV.to

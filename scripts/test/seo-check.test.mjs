@@ -134,6 +134,15 @@ test('redirect map: one 301 passes; 302 and chains fail', async () => {
   assert.match(rows.find((r) => r.url === map).detail, /1 of 3 mapped URLs/);
 });
 
+test('a bot-protection challenge (403) is reported as not verified, never as a broken page', async () => {
+  const out = await run([`${fixture.extBase}/shielded`]);
+  const status = out.json.results.find((r) => r.check === 'status');
+  assert.equal(status.result, 'info');
+  assert.match(status.detail, /not verified: Cloudflare bot protection answered 403/);
+  assert.equal(status.data.notVerified, true);
+  assert.ok(!out.json.results.some((r) => r.check === 'status' && r.result === 'fail'));
+});
+
 test('429 after retries is reported as not verified, never as a broken page', async () => {
   const out = await run([`${fixture.extBase}/busy`]);
   const status = out.json.results.find((r) => r.check === 'status');

@@ -20,7 +20,7 @@
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | Many `status` lines "not verified: 429" | The site rate-limits the crawler | Rerun later with `--delay 2000` and a smaller `--limit`. Never report 429 as broken pages |
-| Everything answers 403 or a challenge page | Bot protection (Cloudflare, Sucuri, Wordfence…) | Say the audit was blocked; ask the owner to allow the user agent `seo-check/…` temporarily, or audit from the code |
+| Everything answers 403 or a challenge page, results say "not verified: … bot protection" | Bot protection (Cloudflare, Sucuri, Wordfence…) | Nothing is scored for those pages. Say the audit was blocked; ask the owner to allow the user agent `seo-check/…` temporarily, or audit from the code |
 | `sitemap` "not reachable or empty" but the sitemap opens in a browser | Sitemap built by JavaScript, served only to browsers, or blocked for unknown user agents | Check with `curl -A "Mozilla/5.0" …`; a sitemap must be plain XML for crawlers |
 | `canonical` fails on every page with a trailing-slash difference | The site's canonical form differs from the sitemap URLs | Real finding: the sitemap and canonicals must agree. Confirm on one URL with `curl` |
 | `duplicate-content` between two pages you know are different | Pages with little unique text inside a large shared template | Open both pages; if the unique parts are short, the finding is real (thin pages). It is "probable" by design |

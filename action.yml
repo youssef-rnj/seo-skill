@@ -21,6 +21,10 @@ inputs:
     description: 'none | critical | high | new | worse | regression (new, worse and regression need baseline-score; worse = new findings or findings on more pages, more severe or newly confirmed).'
     required: false
     default: 'critical'
+  expect:
+    description: 'Finding IDs that are deliberate on this site, comma-separated (for example TECH-indexable on a staging site that is noindexed on purpose). They stay in the report, marked expected, and never fail the gate; min-score still applies.'
+    required: false
+    default: ''
   min-score:
     description: 'Fail when the score is below this number (empty = no minimum).'
     required: false
@@ -117,11 +121,13 @@ runs:
         SEO_OUT: ${{ inputs.output-dir }}
         SEO_FAIL_ON: ${{ inputs.fail-on }}
         SEO_MIN: ${{ inputs.min-score }}
+        SEO_EXPECT: ${{ inputs.expect }}
         SEO_BASELINE: ${{ inputs.baseline-score }}
         SEO_ANNOTATIONS: ${{ inputs.annotations }}
       run: |
         args=(--score "$SEO_OUT/score.json" --fail-on "$SEO_FAIL_ON")
         if [ -n "$SEO_MIN" ]; then args+=(--min-score "$SEO_MIN"); fi
+        if [ -n "$SEO_EXPECT" ]; then args+=(--expect "$SEO_EXPECT"); fi
         if [ -n "$SEO_BASELINE" ]; then args+=(--baseline "$SEO_BASELINE"); fi
         if [ "$SEO_ANNOTATIONS" = "true" ]; then args+=(--annotations); fi
         set +e

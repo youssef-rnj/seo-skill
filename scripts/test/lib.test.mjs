@@ -96,3 +96,18 @@ test('facts: phone formats, address, sameAs and visible phone', () => {
   assert.equal(by['facts-sameas'], false);
   assert.equal(by['facts-phone-visible'], true);
 });
+
+test('botProtection: challenge and block pages from CDNs and firewalls, never ordinary errors', async () => {
+  const { botProtection } = await import('../lib/botblock.mjs');
+  assert.equal(botProtection({ status: 403, headers: new Headers({ 'cf-mitigated': 'challenge' }), body: '' }), 'Cloudflare');
+  assert.equal(botProtection({ status: 503, headers: { server: 'cloudflare' }, body: '<title>Just a moment...</title>' }), 'Cloudflare');
+  assert.equal(botProtection({ status: 403, headers: { 'x-amzn-waf-action': 'block' }, body: '' }), 'AWS WAF');
+  assert.equal(botProtection({ status: 403, headers: { server: 'AkamaiGHost' }, body: '<h1>Access Denied</h1>' }), 'Akamai');
+  assert.equal(botProtection({ status: 403, headers: {}, body: 'Incapsula incident ID: 1' }), 'Imperva');
+  // An ordinary 403, a 404 or a 200 is not bot protection.
+  assert.equal(botProtection({ status: 403, headers: { server: 'nginx' }, body: 'Forbidden' }), null);
+  assert.equal(botProtection({ status: 403, headers: { server: 'cloudflare' }, body: 'Forbidden' }), null);
+  assert.equal(botProtection({ status: 404, headers: { 'cf-mitigated': 'challenge' }, body: '' }), null);
+  assert.equal(botProtection({ status: 200, headers: {}, body: 'Just a moment' }), null);
+  assert.equal(botProtection(null), null);
+});

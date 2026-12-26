@@ -258,3 +258,22 @@ test('page checks run without a server (lib/checks/page.mjs)', async () => {
   const failing = new Set(out.filter((r) => r.result === 'fail').map((r) => r.check));
   for (const c of ['indexable', 'canonical', 'sitemap-url', 'description', 'lang', 'headings', 'viewport-zoom', 'open-graph', 'images-alt']) assert.ok(failing.has(c), c);
 });
+
+test('gate --expect: deliberate findings never fail the gate, everything else still does', async () => {
+  const { evaluateGate, parseExpect } = await import('../lib/gate.mjs');
+  const finding = (id, severity, extra = {}) => ({ id, status: 'Confirmed', severity, count: 1, title: id, ...extra });
+  const score = { rubric: 'v6', total: 40, findings: [finding('TECH-indexable', 'critical', { critical: 'x' }), finding('PAGE-title', 'medium')], criticalFlags: ['TECH-indexable: Important pages carry noindex'] };
+  assert.deepEqual(parseExpect(' TECH-indexable,  TECH-robots-blocked TECH-indexable '), ['TECH-indexable', 'TECH-robots-blocked']);
+  assert.equal(evaluateGate(score, null, { failOn: 'critical' }).pass, false);
+  const ok = evaluateGate(score, null, { failOn: 'critical', expect: 'TECH-indexable' });
+  assert.equal(ok.pass, true);
+  assert.deepEqual(ok.expected.map((f) => f.id), ['TECH-indexable']);
+  assert.equal(evaluateGate(score, null, { failOn: 'high', expect: ['TECH-indexable'] }).pass, true);
+  // A new finding that is not expected still fails; the minimum score still applies.
+  const baseline = { rubric: 'v6', total: 40, findings: [], criticalFlags: [] };
+  const r = evaluateGate(score, baseline, { failOn: 'new', expect: 'TECH-indexable' });
+  assert.equal(r.pass, false);
+  assert.match(r.reasons.join(' '), /PAGE-title/);
+  assert.doesNotMatch(r.reasons.join(' '), /TECH-indexable/);
+  assert.equal(evaluateGate(score, null, { failOn: 'none', minScore: 50, expect: 'TECH-indexable' }).pass, false);
+});
