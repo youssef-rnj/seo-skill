@@ -5,6 +5,15 @@ scores are not comparable with older ones without re-scoring the old evidence.
 
 ## Unreleased
 
+- Tags inside HTML comments, `<script>`, `<style>` and `<template>` are ignored. A commented-out
+  `<meta name="robots" content="noindex">`, or the same string inside a script, used to count as a real noindex and
+  cap the score at 49. Canonical, hreflang, title, description and h1 are read the same way. Reported by a reader
+  on the DEV.to article.
+- Gate `new` and `worse`: a finding whose pages could not be verified in the baseline (rate limit, bot protection,
+  timeout, or a baseline that was not scored) is now listed as "first verified" instead of new, and does not fail
+  the gate. Scores record the URLs they could not verify (`notVerifiedUrls`) for this. Older baselines without
+  that field behave as before. Reported by the same reader.
+
 - Verdicts on probable findings. After checking a `FAIL?` result by hand, `seo-skill verdict <ID> <url>
   real|false-positive` records it in `seo/verdicts.json`, and `--list` shows the confirmation rate of each rule.
   Scoring with `--verdicts` (`seo-skill score`, `seo-skill audit`, Action input `verdicts`) drops results recorded

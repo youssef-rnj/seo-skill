@@ -296,11 +296,14 @@ export function score({ results: input, judged = { reviewed: [], findings: [] },
   const criticalFlags = findings.filter((f) => f.critical && f.status === 'Confirmed').map((f) => `${f.id}: ${f.critical}`);
   const investigate = findings.filter((f) => f.critical && f.status !== 'Confirmed').map((f) => `${f.id}: ${f.critical}`);
   const cov = coverage(results, categories);
+  // URLs whose result could not be verified (rate limit, bot protection, timeout). Kept in the score so a later
+  // comparison can tell "not verified before, failing now" from a finding that is really new.
+  const notVerifiedUrls = [...new Set(results.filter((r) => r.data?.notVerified || r.data?.unreachable).flatMap((r) => String(r.url).split(' , ')))].slice(0, 1000);
   // No score without evidence: nothing scored, or no page checked, gives "not scored" (null), never 0 or 100.
   const unreachable = results.some((r) => r.data?.unreachable);
   const notScored = unreachable || cov.scoredWeight === 0 || cov.pages === 0;
   const total = notScored ? null : criticalFlags.length ? Math.min(CAP, Math.round(raw)) : Math.round(raw);
-  return { rubric: RUBRIC, total, raw: notScored ? null : round(raw, 2), notScoredReason: notScored ? (unreachable ? 'site not reachable' : cov.pages === 0 ? 'no page was checked' : 'no category has evidence') : null, capped: !notScored && criticalFlags.length > 0 && Math.round(raw) > CAP, criticalFlags, investigateFirst: investigate, categories, coverage: cov, findings, ...(verdicts.length ? { verdicts: { recorded: verdicts.length, applied, minPerRule: MIN_VERDICTS, rules: [...rates].map(([check, r]) => ({ check, ...r, used: r.total >= MIN_VERDICTS })) } } : {}) };
+  return { rubric: RUBRIC, total, raw: notScored ? null : round(raw, 2), notScoredReason: notScored ? (unreachable ? 'site not reachable' : cov.pages === 0 ? 'no page was checked' : 'no category has evidence') : null, capped: !notScored && criticalFlags.length > 0 && Math.round(raw) > CAP, criticalFlags, investigateFirst: investigate, categories, coverage: cov, findings, notVerifiedUrls, ...(verdicts.length ? { verdicts: { recorded: verdicts.length, applied, minPerRule: MIN_VERDICTS, rules: [...rates].map(([check, r]) => ({ check, ...r, used: r.total >= MIN_VERDICTS })) } } : {}) };
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;

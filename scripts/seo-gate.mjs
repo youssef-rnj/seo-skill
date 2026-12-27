@@ -72,7 +72,7 @@ if (expect.length) {
   const missing = expect.filter((id) => !expected.some((f) => f.id === id));
   L.push(`Expected on this site (never fail the gate): ${expect.join(', ')}${missing.length ? ` (not found in this audit: ${missing.join(', ')})` : ''}`, '');
 }
-if (cmp?.comparable) L.push(`New: ${cmp.appeared.length} · Worse: ${cmp.worse.length} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
+if (cmp?.comparable) L.push(`New: ${cmp.appeared.length}${cmp.firstVerified.length ? ` · First verified (not checked in the baseline, not counted as new): ${cmp.firstVerified.map((f) => f.id).join(', ')}` : ''} · Worse: ${cmp.worse.length} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
 if (score.findings.length) {
   L.push('| ID | Status | Severity | Basis | Pages | Finding |', '|---|---|---|---|---|---|');
   for (const f of score.findings.slice(0, 25)) L.push(`| ${f.id} | ${f.status}${isExpected(f) ? ' (expected)' : ''} | ${f.severity} | ${f.basis ?? ''} | ${f.count ?? ''} | ${f.title} |`);

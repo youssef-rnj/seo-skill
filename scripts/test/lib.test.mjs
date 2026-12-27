@@ -111,3 +111,25 @@ test('botProtection: challenge and block pages from CDNs and firewalls, never or
   assert.equal(botProtection({ status: 200, headers: {}, body: 'Just a moment' }), null);
   assert.equal(botProtection(null), null);
 });
+
+test('parseHtml ignores tags inside comments, scripts, styles and templates', () => {
+  const html = `<html lang="en"><head><title>Real</title>
+    <!-- <meta name="robots" content="noindex"> <link rel="canonical" href="https://old.test/"> -->
+    <script>const s = '<meta name="robots" content="noindex,nofollow"><title>Fake</title>';</script>
+    <template><link rel="alternate" hreflang="de" href="/de/"><h1>T</h1></template>
+    <style>/* <meta name="description" content="x"> */</style>
+    <script type="application/ld+json">{"@type":"Organization"}</script>
+    <script src="/app.js"></script>
+    <link rel="canonical" href="https://x.test/"><meta name="description" content="Real description">
+    </head><body><h1>One</h1><!-- <h1>Two</h1> --></body></html>`;
+  const p = parseHtml(html, 'https://x.test/');
+  assert.deepEqual(p.robotsMeta, []);
+  assert.equal(p.title, 'Real');
+  assert.equal(p.canonicalAbs, 'https://x.test/');
+  assert.deepEqual(p.canonicals, ['https://x.test/']);
+  assert.equal(p.description, 'Real description');
+  assert.deepEqual(p.hreflang, []);
+  assert.equal(p.h1, 1);
+  assert.equal(p.jsonld.length, 1);
+  assert.ok(p.resources.some((r) => r.type === 'script' && r.url === 'https://x.test/app.js'));
+});

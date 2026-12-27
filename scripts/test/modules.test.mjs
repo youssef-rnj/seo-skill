@@ -277,3 +277,30 @@ test('gate --expect: deliberate findings never fail the gate, everything else st
   assert.doesNotMatch(r.reasons.join(' '), /TECH-indexable/);
   assert.equal(evaluateGate(score, null, { failOn: 'none', minScore: 50, expect: 'TECH-indexable' }).pass, false);
 });
+
+test('gate new: a finding on pages the baseline could not verify is "first verified", not new', async () => {
+  const { evaluateGate } = await import('../lib/gate.mjs');
+  const finding = (id, urls) => ({ id, status: 'Confirmed', severity: 'medium', count: urls.length, urls, title: id });
+  const current = { rubric: 'v6', total: 80, findings: [finding('PAGE-title', ['https://x.test/a']), finding('PAGE-description', ['https://x.test/a', 'https://x.test/b'])], criticalFlags: [] };
+  // The baseline was rate-limited on /a: the title problem there existed but could not be seen.
+  const baseline = { rubric: 'v6', total: 90, findings: [], criticalFlags: [], notVerifiedUrls: ['https://x.test/a'] };
+  const r = evaluateGate(current, baseline, { failOn: 'new' });
+  assert.deepEqual(r.cmp.firstVerified.map((f) => f.id), ['PAGE-title']);
+  // /b was verified in the baseline, so the description finding is really new and still fails the gate.
+  assert.deepEqual(r.cmp.appeared.map((f) => f.id), ['PAGE-description']);
+  assert.equal(r.pass, false);
+  const onlyA = { ...current, findings: [current.findings[0]] };
+  assert.equal(evaluateGate(onlyA, baseline, { failOn: 'new' }).pass, true);
+  // Without the field (older baselines) nothing changes; a baseline that was not scored hides nothing.
+  assert.equal(evaluateGate(onlyA, { ...baseline, notVerifiedUrls: undefined }, { failOn: 'new' }).pass, false);
+  assert.equal(evaluateGate(onlyA, { rubric: 'v6', total: null, findings: [], criticalFlags: [] }, { failOn: 'new' }).cmp.firstVerified.length, 1);
+});
+
+test('score records the URLs it could not verify', async () => {
+  const { score } = await import('../lib/rubric.mjs');
+  const s = score({ results: [
+    { check: 'status', url: 'https://x.test/', result: 'pass', confidence: 'high', data: { important: true, home: true } },
+    { check: 'status', url: 'https://x.test/a', result: 'info', confidence: 'high', detail: 'not verified: 429', data: { notVerified: true } },
+  ] });
+  assert.deepEqual(s.notVerifiedUrls, ['https://x.test/a']);
+});
