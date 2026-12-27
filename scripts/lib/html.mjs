@@ -124,7 +124,12 @@ export function responsiveBlocks(html) {
   return out;
 }
 
-export function parseHtml(html, baseUrl) {
+export function parseHtml(raw, baseUrl) {
+  // Tags inside HTML comments, <script>, <style> and <template> are not part of the page: a commented-out
+  // <meta name="robots" content="noindex"> or a string in a script must never count as a tag. JSON-LD and script
+  // sources are read from the uncommented HTML; everything else from the markup without those blocks.
+  const uncommented = raw.replace(/<!--[\s\S]*?-->/g, ' ');
+  const html = uncommented.replace(/<script\b[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[\s\S]*?<\/style>/gi, ' ').replace(/<template\b[\s\S]*?<\/template>/gi, ' ');
   const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => attrs(m[0]));
   const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => attrs(m[0]));
   const meta = (key) => metas.find((a) => (a.name || a.property || '').toLowerCase() === key)?.content;
@@ -140,7 +145,7 @@ export function parseHtml(html, baseUrl) {
       return null;
     }
   };
-  const jsonld = [...html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+  const jsonld = [...uncommented.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
   const body = html.match(/<body\b[\s\S]*$/i)?.[0] ?? html;
   const imgTags = [...body.matchAll(/<img\b[^>]*>/gi)];
   const imgs = imgTags.map((m) => ({ ...attrs(m[0]), _index: m.index }));
@@ -162,7 +167,7 @@ export function parseHtml(html, baseUrl) {
         return { raw: h, url: null };
       }
     });
-  const text = visibleText(html);
+  const text = visibleText(uncommented);
   const headings = [...body.matchAll(/<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi)].map((m) => {
     const a = attrs(`<h ${m[2]}>`);
     return {
@@ -173,7 +178,7 @@ export function parseHtml(html, baseUrl) {
     };
   });
   const resources = [
-    ...[...html.matchAll(/<script\b[^>]*\bsrc\s*=[^>]*>/gi)].map((m) => ({ type: 'script', url: abs(attrs(m[0]).src) })),
+    ...[...uncommented.matchAll(/<script\b[^>]*\bsrc\s*=[^>]*>/gi)].map((m) => ({ type: 'script', url: abs(attrs(m[0]).src) })),
     ...links.filter((a) => rel(a).includes('stylesheet') && a.href).map((a) => ({ type: 'style', url: abs(a.href) })),
   ].filter((r) => r.url);
   const refresh = metas.find((a) => (a['http-equiv'] || '').toLowerCase() === 'refresh')?.content;

@@ -23,7 +23,14 @@ export function compareUrls(beforeCheck, afterCheck) {
 export function compareFindings(beforeScore, afterScore) {
   const b = new Map((beforeScore?.findings ?? []).map((f) => [f.id, f]));
   const a = new Map((afterScore?.findings ?? []).map((f) => [f.id, f]));
-  const appeared = [...a.values()].filter((f) => !b.has(f.id));
+  // A finding absent from the baseline is "first verified" instead of new when the baseline could not check any of
+  // its pages (rate limit, bot protection, timeout, or a baseline that was not scored at all). It is reported on
+  // its own and does not fail a "new" gate: it existed before, the baseline just could not see it.
+  const blind = new Set(beforeScore?.notVerifiedUrls ?? []);
+  const baselineBlind = beforeScore != null && beforeScore.total === null;
+  const unseen = (f) => baselineBlind || (blind.size > 0 && (f.urls?.length ?? 0) > 0 && (f.count ?? 0) <= f.urls.length && f.urls.every((u) => String(u).split(' , ').every((x) => blind.has(x))));
+  const firstVerified = [...a.values()].filter((f) => !b.has(f.id) && unseen(f));
+  const appeared = [...a.values()].filter((f) => !b.has(f.id) && !unseen(f));
   const resolved = [...b.values()].filter((f) => !a.has(f.id));
   const persisting = [...a.values()]
     .filter((f) => b.has(f.id))
@@ -32,7 +39,7 @@ export function compareFindings(beforeScore, afterScore) {
   // Worse: the same finding now affects more pages, is more severe, or went from probable to confirmed.
   const rank = { low: 1, medium: 2, high: 3, critical: 4 };
   const worse = persisting.filter((f) => (f.count ?? 0) > (f.before.count ?? 0) || (rank[f.severity] ?? 0) > (rank[f.before.severity] ?? 0) || (f.status === 'Confirmed' && f.before.status !== 'Confirmed'));
-  return { comparable, appeared, resolved, persisting, worse };
+  return { comparable, appeared, firstVerified, resolved, persisting, worse };
 }
 
 // runs: [{ id, findings: [id…] }] oldest first. Returns per finding: runs seen, first/last seen, and whether
@@ -60,8 +67,9 @@ export function findingsMarkdown(cmp) {
   const L = [];
   if (!cmp.comparable) return ['Findings not compared: the two scores use different rubric versions. Re-score both evidence files with the same seo-score.mjs.', ''];
   const row = (f, extra = '') => `| ${f.id} | ${f.severity} | ${f.status} | ${f.count ?? ''} | ${f.title}${extra} |`;
-  L.push(`New: ${cmp.appeared.length} · Worse: ${cmp.worse?.length ?? 0} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
+  L.push(`New: ${cmp.appeared.length}${cmp.firstVerified?.length ? ` · First verified: ${cmp.firstVerified.length}` : ''} · Worse: ${cmp.worse?.length ?? 0} · Resolved: ${cmp.resolved.length} · Still open: ${cmp.persisting.length}`, '');
   if (cmp.worse?.length) L.push('**Worse** (more pages, higher severity, or now confirmed)', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.worse.map((f) => row(f, ` (pages ${f.before.count ?? '?'} → ${f.count ?? '?'}${f.before.severity !== f.severity ? `, ${f.before.severity} → ${f.severity}` : ''}${f.before.status !== f.status ? `, ${f.before.status} → ${f.status}` : ''})`)), '');
+  if (cmp.firstVerified?.length) L.push('**First verified in this run** (the baseline could not check these pages: not counted as new)', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.firstVerified.map((f) => row(f)), '');
   if (cmp.appeared.length) L.push('**New findings**', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.appeared.map((f) => row(f)), '');
   if (cmp.resolved.length) L.push('**Resolved** (no longer found with the same checks)', '', '| ID | Severity | Status | Pages | Finding |', '|---|---|---|---|---|', ...cmp.resolved.map((f) => row(f)), '');
   if (cmp.persisting.length)
