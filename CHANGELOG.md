@@ -5,6 +5,13 @@ scores are not comparable with older ones without re-scoring the old evidence.
 
 ## Unreleased
 
+- Render pass: `render-canonical` and `render-lang` compare the canonical and `<html lang>` of the server HTML
+  with the page after JavaScript. A canonical that JavaScript changes, removes or doubles is a high finding
+  (Google: conflicting or multiple canonicals "may lead to unexpected results"); a changed lang is low
+  (practice). A value that only JavaScript adds is information, since the `canonical` and `lang` checks already
+  report it missing. Both run only with `seo-render.mjs`, so scores without the render pass don't change and the
+  rubric stays v6. Suggested by a reader on the DEV.to article.
+
 - Tags inside HTML comments, `<script>`, `<style>` and `<template>` are ignored. A commented-out
   `<meta name="robots" content="noindex">`, or the same string inside a script, used to count as a real noindex and
   cap the score at 49. Canonical, hreflang, title, description and h1 are read the same way. Reported by a reader

@@ -16,6 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { trace, sha256, TOOL_VERSION, setAuditedOrigin, isBlocked } from './lib/http.mjs';
 import { parseHtml } from './lib/html.mjs';
+import { headSignalChanges } from './lib/render-compare.mjs';
 import { redact } from './lib/redact.mjs';
 import { handleErrors } from './lib/args.mjs';
 
@@ -128,6 +129,8 @@ for (const url of urls) {
   const linkRatio = comparison.rendered.internalLinks ? comparison.raw.internalLinks / comparison.rendered.internalLinks : 1;
   add('render-links', url, linkRatio < 0.5 ? 'fail' : 'pass', `internal links without JavaScript: ${comparison.raw.internalLinks} vs ${comparison.rendered.internalLinks} rendered`, { data: { ratio: linkRatio } });
   add('render-jsonld', url, comparison.raw.jsonld < comparison.rendered.jsonld ? 'fail' : 'pass', `JSON-LD blocks without JavaScript: ${comparison.raw.jsonld} vs ${comparison.rendered.jsonld} rendered`);
+  // Canonical and lang as the server sends them vs after JavaScript (lib/render-compare.mjs).
+  for (const r of headSignalChanges(raw, rendered)) add(r.check, url, r.result, r.detail, { data: r.data });
   add('mobile-overflow', url, rendered.overflowX ? 'fail' : 'pass', rendered.overflowX ? 'page wider than the 375 px viewport (horizontal scroll)' : 'no horizontal scroll at 375 px');
   if (rendered.smallTargets?.length) add('tap-targets', url, 'info', `${rendered.smallTargets.length} control(s) smaller than 24×24 px at 375 px (WCAG 2.2 AA target size; spacing exception not evaluated), e.g. ${rendered.smallTargets.slice(0, 3).join('; ')}`, { data: { examples: rendered.smallTargets.slice(0, 20) } });
   if (blockedRequests.size) add('private-requests', url, 'info', `${blockedRequests.size} request(s) to private or internal addresses blocked while rendering, e.g. ${[...blockedRequests][0]}`, { data: { blocked: [...blockedRequests].slice(0, 20) } });

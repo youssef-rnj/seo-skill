@@ -87,6 +87,7 @@ unexpected error (reported as a bug). `seo-check` prints progress on stderr; `--
 | Check id(s) | What passes |
 |---|---|
 | `render-text`, `render-links`, `render-jsonld` | Main text (≥ 70 %), internal links (≥ 50 %) and JSON-LD present without JavaScript |
+| `render-canonical`, `render-lang` | The canonical and `<html lang>` are the same in the server HTML and after JavaScript. A canonical or lang that only JavaScript adds is information (the `canonical` and `lang` checks already report it missing from the server HTML) |
 | `mobile-overflow` | No horizontal scroll at 375 px; screenshots at 375 px and 1280 px are saved |
 | `private-requests` | Information: requests the page made to private or internal addresses, blocked while rendering a public site (same guard as `seo-check`) |
 | `tap-targets` | Information: controls smaller than 24×24 px at 375 px (WCAG 2.2 AA; inline text links excluded, spacing exception not evaluated) |
