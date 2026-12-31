@@ -133,6 +133,8 @@ URLs given on the command line.
 | `raw-text` | Technical | medium (probable: server HTML only) | indexing | |
 | `render-text` | Technical | medium | indexing | less than 20 % of the main text without JavaScript |
 | `render-links` | Technical | medium | indexing | |
+| `render-canonical` | Technical | high | indexing | canonical changed, removed or doubled by JavaScript (added only by JavaScript: information) |
+| `render-lang` | On-page | low | practice | `<html lang>` changed by JavaScript (set only by JavaScript: information) |
 | `mobile-overflow` | Technical | medium | practice | |
 | `pagination` | Technical | medium | indexing | |
 | `title` | On-page | high | display | |

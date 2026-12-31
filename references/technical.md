@@ -30,6 +30,11 @@ and verify with `references/validation.md`.
 - [ ] No duplicated content in server HTML (carousel clones are added client-side after hydration; one
       responsive block rather than a mobile copy and a desktop copy of the same section).
 - [ ] No content hidden behind clicks that Google cannot reach (tabs are fine if in the HTML).
+- [ ] The canonical and `<html lang>` are final in the server HTML; JavaScript does not replace them. Google
+      accepts a canonical added by JavaScript only if it is the only one, and warns that changing an existing
+      canonical or adding several "may lead to unexpected results" (Google Search Central, JavaScript SEO basics:
+      https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics). Checked by
+      `seo-render.mjs` (`render-canonical`, `render-lang`).
 
 ## Security headers (server or framework)
 - [ ] ⚠ `Strict-Transport-Security`, ramped: `max-age=300` → 1 week → 1 year. Browsers cache it and it

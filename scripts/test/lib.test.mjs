@@ -133,3 +133,29 @@ test('parseHtml ignores tags inside comments, scripts, styles and templates', ()
   assert.equal(p.jsonld.length, 1);
   assert.ok(p.resources.some((r) => r.type === 'script' && r.url === 'https://x.test/app.js'));
 });
+
+test('render-compare: canonical and lang changed by JavaScript', async () => {
+  const { headSignalChanges } = await import('../lib/render-compare.mjs');
+  const page = (canonical, lang) => parseHtml(`<html${lang ? ` lang="${lang}"` : ''}><head>${[].concat(canonical || []).map((c) => `<link rel="canonical" href="${c}">`).join('')}</head><body></body></html>`, 'https://x.test/fr/');
+  const get = (a, b, check) => headSignalChanges(a, b).find((r) => r.check === check);
+  assert.equal(get(page('/fr/', 'fr'), page('/fr/', 'fr'), 'render-canonical').result, 'pass');
+  assert.equal(get(page('/fr/', 'fr'), page('/fr/', 'fr'), 'render-lang').result, 'pass');
+  const changed = get(page('/fr/', 'fr'), page('/en/', 'fr'), 'render-canonical');
+  assert.equal(changed.result, 'fail');
+  assert.match(changed.detail, /changed by JavaScript: server HTML https:\/\/x\.test\/fr\/, rendered https:\/\/x\.test\/en\//);
+  assert.match(get(page('/fr/'), page(['/fr/', '/en/']), 'render-canonical').detail, /2 different canonicals/);
+  assert.match(get(page('/fr/'), page(null), 'render-canonical').detail, /removed by JavaScript/);
+  assert.equal(get(page(null), page('/fr/'), 'render-canonical').result, 'info');
+  assert.equal(get(page('/fr/', 'fr'), page('/fr/', 'en'), 'render-lang').result, 'fail');
+  assert.equal(get(page('/fr/', 'FR'), page('/fr/', 'fr'), 'render-lang').result, 'pass');
+  assert.equal(get(page('/fr/'), page('/fr/', 'fr'), 'render-lang').result, 'info');
+});
+
+test('rubric: render-canonical is high and render-lang low; both belong to the rendering group', async () => {
+  const { score } = await import('../lib/rubric.mjs');
+  const r = (check, result, url = 'https://x.test/') => ({ check, url, result, confidence: 'high', detail: '', data: check === 'status' ? { important: true, home: true } : undefined });
+  const s = score({ results: [r('status', 'pass'), r('title', 'pass'), r('render-canonical', 'fail'), r('render-lang', 'fail')] });
+  assert.equal(s.findings.find((f) => f.check === 'render-canonical').severity, 'high');
+  assert.equal(s.findings.find((f) => f.check === 'render-lang').severity, 'low');
+  assert.equal(s.coverage.notRun.some((g) => g.name.startsWith('Rendering')), false);
+});
