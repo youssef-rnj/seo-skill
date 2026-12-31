@@ -119,6 +119,10 @@ function mergeAlternates(q, f, url) {
   q.hreflangSources = [...sources];
   return q;
 }
+// push(...items) overflows the call stack with the hundreds of thousands of URLs big sitemaps list (gov.uk, odoo.com).
+const append = (to, items) => {
+  for (const x of items) to.push(x);
+};
 async function sitemapUrls(url, depth = 0, { quiet = false } = {}) {
   const t = await trace(url);
   const shield = t.final && botProtection(t.final);
@@ -130,19 +134,21 @@ async function sitemapUrls(url, depth = 0, { quiet = false } = {}) {
     if (!quiet) add('sitemap', url, 'fail', `not reachable or empty: ${chainText(t) || t.error}`);
     return null;
   }
-  freeze(url, t.final);
   const sm = parseSitemap(t.final.body);
+  // Probing the usual locations: an HTML page there (a redirect to a language picker, a CMS 200 page) is no sitemap.
+  if (quiet && sm.kind === 'unknown') return null;
+  freeze(url, t.final);
   if (sm.kind === 'sitemapindex' && depth < 1) {
     add('sitemap', url, sm.entries.length ? 'pass' : 'fail', `sitemap index with ${sm.entries.length} sitemap(s)`);
     const all = [];
-    for (const child of sm.entries.slice(0, 20)) all.push(...((await sitemapUrls(child.loc, depth + 1)) || []));
+    for (const child of sm.entries.slice(0, 20)) append(all, (await sitemapUrls(child.loc, depth + 1)) || []);
     return all;
   }
   if (sm.problems.length) add('sitemap', url, 'fail', sm.problems.join('; '));
   else add('sitemap', url, sm.entries.length ? 'pass' : 'fail', `${sm.entries.length} URLs`);
   const notes = lastmodNotes(sm.entries);
   if (notes.length) add('sitemap-lastmod', url, 'info', notes.join('; '));
-  sitemapEntries.push(...sm.entries);
+  append(sitemapEntries, sm.entries);
   // Entries that are not absolute http(s) URLs are reported above (sm.problems) and not fetched.
   return sm.entries.map((e) => normalize(e.loc)).filter((u) => /^https?:\/\/[^\s]+$/i.test(u));
 }
@@ -271,7 +277,7 @@ if (inputs.length === 1 && (first.pathname === '/' || first.pathname === '')) {
       return false;
     }
   });
-  if (declared.length) for (const s of declared) urls.push(...((await sitemapUrls(s)) || []));
+  if (declared.length) for (const s of declared) append(urls, (await sitemapUrls(s)) || []);
   else {
     // No usable Sitemap: line: try the usual locations (generic, index files, WordPress core) and keep the first that answers.
     const tried = [];
@@ -279,7 +285,7 @@ if (inputs.length === 1 && (first.pathname === '/' || first.pathname === '')) {
       tried.push(path);
       const found = await sitemapUrls(`${origin}${path}`, 0, { quiet: true });
       if (found) {
-        urls.push(...found);
+        append(urls, found);
         if (path !== '/sitemap.xml') add('sitemap', `${origin}${path}`, 'info', `found at ${path} (not declared in robots.txt; add a Sitemap: line)`);
         break;
       }
@@ -444,9 +450,13 @@ if (pages.length && pages.every((p) => !p.jsonld.length)) add('json-ld-none', or
   const probe = `${origin}/seo-check-missing-${Date.now().toString(36)}`;
   const t = await trace(probe);
   const status = t.final?.status;
+  const shield = t.final && botProtection(t.final);
   if (status === 429) add('soft-404', probe, 'info', `not verified: 429 Too Many Requests (${chainText(t)})`, { data: { notVerified: true } });
   else if (!t.final && !t.loop && !t.tooLong) add('soft-404', probe, 'info', `not verified: ${t.error}`, { data: { notVerified: true } });
-  else add('soft-404', probe, status === 404 || status === 410 ? 'pass' : 'fail', `${chainText(t) || t.error}${status === 200 ? ' — a missing page answers 200 (soft 404)' : ''}`);
+  else if (shield) add('soft-404', probe, 'info', `not verified: ${shield} bot protection answered ${status} (${chainText(t)})`, { data: { botProtection: shield, notVerified: true } });
+  // Google treats every 4xx except 429 as "not found" (crawling-indexing/http-network-errors): a 403 or 400 is no soft 404.
+  else if (status >= 400 && status < 500) add('soft-404', probe, 'pass', `${chainText(t)}${status === 404 || status === 410 ? '' : ' (Google treats a 4xx other than 429 as not found)'}`);
+  else add('soft-404', probe, 'fail', `${chainText(t) || t.error}${status === 200 ? ' — a missing page answers 200 (soft 404)' : ''}`);
 }
 
 // llms.txt: information only, never scored (Google Search does not use it).

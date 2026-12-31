@@ -21,8 +21,9 @@ const SIGNS = [
   ['Vite', 'build', (h) => (/<script[^>]+type="module"[^>]+src="\/assets\/index-[\w-]+\.js"/.test(h) ? '/assets/index-*.js module bundle' : null)],
   ['WordPress', 'cms', (h, hd) => (/\/wp-content\/|\/wp-includes\//.test(h) ? '/wp-content/ or /wp-includes/ paths' : /api\.w\.org/.test(hd.link || '') ? 'Link: api.w.org header' : null)],
   ['Drupal', 'cms', (h, hd) => (/Drupal/i.test(hd['x-generator'] || '') || /\/sites\/default\/files\//.test(h) ? 'x-generator or /sites/default/files/' : null)],
-  // Laravel: session or CSRF cookies, Livewire, Inertia page data, laravel-vite-plugin build folder.
-  ['Laravel', 'framework', (h, hd) => (/laravel_session=/i.test(hd['set-cookie'] || '') ? 'laravel_session cookie' : /\bwire:id=|\/livewire\/livewire(\.min)?\.js/.test(h) ? 'Livewire markup' : /\sdata-page="\{&quot;component&quot;/.test(h) ? 'Inertia data-page' : /XSRF-TOKEN=/.test(hd['set-cookie'] || '') && /\/build\/assets\//.test(h) ? 'XSRF-TOKEN cookie and /build/assets/' : null)],
+  // Laravel: session or CSRF cookies, Livewire, Inertia page data, laravel-vite-plugin build folder, or Statamic
+  // (a Laravel CMS; laravel.com itself runs on it and sends x-powered-by: Statamic without a session cookie).
+  ['Laravel', 'framework', (h, hd) => (/laravel_session=/i.test(hd['set-cookie'] || '') ? 'laravel_session cookie' : /\bstatamic\b/i.test(hd['x-powered-by'] || '') ? 'x-powered-by: Statamic' : /\bwire:id=|\/livewire\/livewire(\.min)?\.js/.test(h) ? 'Livewire markup' : /\sdata-page="\{&quot;component&quot;/.test(h) ? 'Inertia data-page' : /XSRF-TOKEN=/.test(hd['set-cookie'] || '') && /\/build\/assets\//.test(h) ? 'XSRF-TOKEN cookie and /build/assets/' : null)],
   ['Joomla', 'cms', (h) => (/\/media\/jui\/|\/components\/com_/.test(h) ? 'Joomla asset paths' : null)],
   ['Shopify', 'cms', (h) => (/cdn\.shopify\.com|Shopify\.theme/.test(h) ? 'cdn.shopify.com' : null)],
   ['Wix', 'cms', (h, hd) => (/static\.wixstatic\.com/.test(h) || hd['x-wix-request-id'] ? 'wixstatic.com or x-wix-request-id' : null)],

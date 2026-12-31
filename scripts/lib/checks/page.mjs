@@ -80,18 +80,23 @@ export function pageContentChecks({ add, f, p, dir, headerCanonical, canonicalAb
     if (data === undefined) return;
     const sd = checkStructuredData(data, index);
     for (const c of sd.context) sdNotes['json-ld-required'].add(`block ${i + 1}: ${c}`);
-    for (const r of sd.required) sdNotes['json-ld-required'].add(`block ${i + 1}: ${r.type}${r.id ? ` ${String(r.id).slice(0, 60)}` : ''} misses required ${r.missing.join(', ')} (not eligible for its rich result)`);
+    for (const r of sd.required) sdNotes['json-ld-required'].add(`block ${i + 1}: ${r.type}${r.id ? ` ${String(r.id).slice(0, 60)}` : ''} misses required ${r.missing.join(' and ')} (not eligible for its rich result)`);
     for (const r of sd.article) sdNotes['article-markup'].add(`block ${i + 1}: ${r.type} without ${r.missing.join(', ')} (recommended by Google; author and date help readers and engines attribute the text)`);
   });
   for (const [check, notes] of Object.entries(sdNotes)) if (notes.size) add(check, f.url, 'fail', [...notes].slice(0, 5).join(' | ') + (notes.size > 5 ? ` | +${notes.size - 5} more` : ''));
 
   // Images: alt is checked as before; missing dimensions fail (medium confidence) unless the image
   // cannot shift the layout (fill / absolutely positioned). CSS-sized images need the render pass to confirm.
+  // Client-side templates (Vue, Alpine: <img :src="item.image" :alt="item.name">) are not images until JavaScript
+  // renders them, and a bound :alt renders an alt. Hidden images (display:none, hidden) convey nothing, so need no alt.
+  const bound = (a, k) => `:${k}` in a || `v-bind:${k}` in a || `x-bind:${k}` in a;
+  const imgs = p.imgs.filter((a) => a.src || a.srcset || a['data-src'] || !bound(a, 'src'));
+  const hidden = (a) => 'hidden' in a || /display\s*:\s*none/i.test(a.style || '');
   const kinds = { sized: 0, fill: 0, css: 0, unsized: 0 };
-  for (const img of p.imgs) kinds[classifyImage(img)]++;
-  const noAlt = p.imgs.filter((a) => !('alt' in a)).length;
-  add('images-alt', f.url, noAlt ? 'fail' : 'pass', `${p.imgs.length} <img>; ${noAlt} without alt attribute`);
-  const sizeDetail = `${p.imgs.length} <img>: ${kinds.sized} width+height, ${kinds.fill} fill/absolute (no shift), ${kinds.css} sized by CSS classes/styles (unverified), ${kinds.unsized} with no size at all`;
+  for (const img of imgs) kinds[classifyImage(img)]++;
+  const noAlt = imgs.filter((a) => !('alt' in a) && !bound(a, 'alt') && !hidden(a)).length;
+  add('images-alt', f.url, noAlt ? 'fail' : 'pass', `${imgs.length} <img>; ${noAlt} without alt attribute`);
+  const sizeDetail = `${imgs.length} <img>: ${kinds.sized} width+height, ${kinds.fill} fill/absolute/hidden (no shift), ${kinds.css} sized by CSS classes/styles (unverified), ${kinds.unsized} with no size at all`;
   if (kinds.unsized) add('images-size', f.url, 'fail', sizeDetail, { confidence: 'medium', data: kinds });
   else if (kinds.css) add('images-size', f.url, 'info', `${sizeDetail}; confirm with seo-render.mjs (CLS)`, { data: kinds });
   else add('images-size', f.url, 'pass', sizeDetail, { data: kinds });

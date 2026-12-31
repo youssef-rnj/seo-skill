@@ -239,3 +239,54 @@ test('the test runner removes its temporary folder', async () => {
   const { tmpdir } = await import('node:os');
   assert.match(tmpdir(), /seo-skill-tests-/, 'tests run inside the runner\'s own temporary folder');
 });
+
+test('a 300 000-URL sitemap served as octet-stream does not crash; a 403 for a missing page is no soft 404', async () => {
+  const big = createServer((req, res) => {
+    const host = `http://${req.headers.host}`;
+    if (req.url === '/robots.txt') {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      return res.end(`User-agent: *\nAllow: /\nSitemap: ${host}/sitemap.xml\n`);
+    }
+    if (req.url === '/sitemap.xml') {
+      res.writeHead(200, { 'content-type': 'binary/octet-stream' });
+      const urls = Array.from({ length: 300000 }, (_, i) => `<url><loc>${host}/p${i}</loc></url>`).join('');
+      return res.end(`<?xml version="1.0"?><urlset>${urls}</urlset>`);
+    }
+    if (req.url === '/' || /^\/p\d+$/.test(req.url)) {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      return res.end(page(`Page ${req.url}`));
+    }
+    res.writeHead(403, { 'content-type': 'text/html' });
+    res.end('forbidden');
+  });
+  const url = await listen(big);
+  try {
+    const out = await run([`${url}/`, '--limit', '3', '--json']);
+    assert.notEqual(out.code, 3, out.stderr);
+    const ev = JSON.parse(out.stdout);
+    const sm = ev.results.find((r) => r.check === 'sitemap');
+    assert.match(sm.detail, /^300000 URLs/, 'the file is read and counted (it is over the 50 000-URL limit, so it fails)');
+    const soft = ev.results.find((r) => r.check === 'soft-404');
+    assert.equal(soft.result, 'pass', soft.detail);
+    assert.match(soft.detail, /4xx other than 429/);
+  } finally {
+    big.close();
+  }
+});
+
+test('response headers over 16 KB (webflow.com) are read, not reported as unreachable', async () => {
+  const { trace } = await import('../lib/http.mjs');
+  const big = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/plain', 'x-padding': 'a'.repeat(20000) });
+    res.end('User-agent: *\nAllow: /\n');
+  });
+  const url = await listen(big);
+  try {
+    const t = await trace(`${url}/robots.txt`);
+    assert.equal(t.error, undefined, t.error);
+    assert.equal(t.final.status, 200);
+    assert.match(t.final.body, /User-agent/);
+  } finally {
+    big.close();
+  }
+});

@@ -29,8 +29,14 @@ export const REQUIRED = {
 const ARTICLE = new Set(['Article', 'BlogPosting', 'NewsArticle', 'TechArticle', 'ScholarlyArticle', 'Report']);
 
 const typesOf = (n) => [].concat(n['@type'] || []).map(String);
-// A node with an @id and at most one other property is a reference to an entity described elsewhere.
-const isReference = (n) => n['@id'] && Object.keys(n).filter((k) => !k.startsWith('@')).length <= 1;
+// A node with an @id and at most one other property is a reference to an entity described elsewhere, and so is a
+// node given only by its url: Google's product variant examples list variants on other pages as {"url": …} in hasVariant.
+const isReference = (n) => {
+  const props = Object.keys(n).filter((k) => !k.startsWith('@'));
+  return (n['@id'] && props.length <= 1) || (props.length === 1 && props[0] === 'url');
+};
+// The thing a Review or AggregateRating is about is named there, not described: its own rich result rules don't apply.
+const REVIEWS = new Set(['Review', 'AggregateRating', 'Rating']);
 
 // Collects every node with an @id across the page's JSON-LD blocks, so references resolve between blocks.
 export function idIndex(blocks) {
@@ -58,12 +64,12 @@ export function checkStructuredData(data, index = new Map()) {
   const out = { required: [], article: [], context: [] };
   const roots = Array.isArray(data) ? data : [data];
   for (const r of roots) {
-    const ctx = JSON.stringify(r?.['@context'] ?? '');
+    const ctx = r?.['@context'] === undefined || r?.['@context'] === '' ? '' : JSON.stringify(r['@context']);
     if (r && typeof r === 'object' && !/schema.org/i.test(ctx)) out.context.push(`@context is ${ctx || 'missing'} (expected https://schema.org)`);
   }
   const named = (a) => a && (typeof a === 'string' || has(a, 'name') || (a['@id'] && has(index.get(a['@id']) || {}, 'name')));
   walkWithParents(data, (n, parents) => {
-    if (isReference(n)) return;
+    if (isReference(n) || REVIEWS.has(parents.at(-1))) return;
     for (const t of typesOf(n)) {
       const rules = REQUIRED[t] ?? (isLocal(t) ? REQUIRED.LocalBusiness : null);
       if (rules) {

@@ -14,7 +14,8 @@ open an issue with the "Feature or new check" template.
   JavaScript-only single-page app.
 - A comparison benchmark: the same public pages audited by seo-skill and by other open-source tools, with
   every disagreement reviewed by hand and published.
-- A public list of confirmed false positives and how each was fixed.
+- Repeat the accuracy check on new sites with each release, and on the probable findings left as they are
+  (benchmarks/results/accuracy.md lists the false positives found on 2026-12-31 and how each was fixed).
 - Shared confirmation rates: verdicts are kept per site today. Publishing anonymised rates per rule (opt-in) would
   let every user start from measured deductions instead of 0.5.
 

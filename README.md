@@ -91,12 +91,16 @@ that action, and it doesn't invent facts ([SKILL.md](SKILL.md)).
 
 ## How it's tested
 
-- 72 offline tests (`npm test`) against a local site with one known defect per check. CI runs them on Node 18, 20,
+- Offline tests (`npm test`, 93 today) against a local site with one known defect per check. CI runs them on Node 18, 20,
   22 and 24 on Linux and Node 22 on Windows and macOS, and also tests the GitHub Action itself.
 - A synthetic benchmark (`npm run benchmark`): five sites that imitate Next.js, WordPress with Yoast, Laravel,
   static HTML and a Shopify-style shop, with seeded defects. [Results](benchmarks/results/synthetic.md).
 - Live snapshots: read-only runs on public sites of each architecture that record platform detection and how the
   run went. No score is published for third-party sites. [Results](benchmarks/results/live.md).
+- An accuracy check on 27 public sites (2026-12-31): every failing finding was compared by hand with at least
+  one of its pages. 24 of 418 failing results (6 %) were wrong, all now fixed, and 3 sites crashed the checker
+  before the fixes.
+  [Results](benchmarks/results/accuracy.md).
 
 The score is an internal audit metric. It isn't a Google score and doesn't predict rankings or traffic.
 

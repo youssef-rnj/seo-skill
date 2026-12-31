@@ -1,6 +1,8 @@
 // Shared HTTP helpers: redirect tracing with manual hops, evidence fingerprints. No dependencies.
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 
 export const TOOL_VERSION = '2.6.0';
 export const RUBRIC_VERSION = 'v6';
@@ -82,6 +84,38 @@ export function assertAllowed(url) {
   if (!guard.allowPrivate && isPrivateHost(new URL(url).hostname)) throw Object.assign(new Error(`blocked: ${new URL(url).host} is a private or local address (auditing a public site)`), { code: 'PRIVATE_ADDRESS' });
 }
 
+// fetch() refuses response headers over 16 KB (UND_ERR_HEADERS_OVERFLOW); browsers accept far more (Chrome 256 KB)
+// and webflow.com sends about 16.5 KB. Such a response is read again with node:http, which takes a per-request
+// limit, and returned as a Response so the caller does not see the difference.
+function largeHeaderRequest(url, ua, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = (u.protocol === 'https:' ? httpsRequest : httpRequest)(u, { method: 'GET', headers: { 'user-agent': ua, 'accept-encoding': 'identity' }, maxHeaderSize: 256 * 1024, timeout: timeoutMs }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('error', reject);
+      res.on('end', () => {
+        const headers = new Headers();
+        for (let i = 0; i + 1 < res.rawHeaders.length; i += 2) {
+          try {
+            headers.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
+          } catch {}
+        }
+        const status = res.statusCode;
+        const noBody = [101, 204, 205, 304].includes(status);
+        try {
+          resolve(new Response(noBody ? null : Buffer.concat(chunks), { status, headers }));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { name: 'TimeoutError' })));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 export async function hop(url, ua = DEFAULT_UA, timeoutMs = 20000) {
   assertAllowed(url);
   const host = new URL(url).host;
@@ -89,7 +123,13 @@ export async function hop(url, ua = DEFAULT_UA, timeoutMs = 20000) {
     const wait = Math.max(politeness.delayMs, politeness.hostDelay.get(host) || 0) - (Date.now() - (politeness.last.get(host) || 0));
     if (wait > 0) await sleep(wait);
     politeness.last.set(host, Date.now());
-    const res = await fetch(url, { redirect: 'manual', headers: { 'user-agent': ua }, signal: AbortSignal.timeout(timeoutMs) });
+    let res;
+    try {
+      res = await fetch(url, { redirect: 'manual', headers: { 'user-agent': ua }, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (e) {
+      if (e.cause?.code !== 'UND_ERR_HEADERS_OVERFLOW') throw e;
+      res = await largeHeaderRequest(url, ua, timeoutMs);
+    }
     const retryable = res.status === 429 || (res.status === 503 && res.headers.get('retry-after'));
     if (!retryable || attempt >= RETRIES) {
       if (res.status === 429) politeness.rateLimited++;
@@ -138,6 +178,8 @@ export async function trace(url, { ua = DEFAULT_UA, maxHops = 10 } = {}) {
     const type = res.headers.get('content-type') || '';
     let body = '';
     if (/html|xml|text\/plain|json/i.test(type)) body = await res.text();
+    // Sitemaps and robots.txt served as application/octet-stream or with no type (medium.com's sitemap) are still text.
+    else if ((!type || /octet-stream/i.test(type)) && /\.(xml|txt)$/i.test(new URL(current).pathname)) body = await res.text();
     else if (/gzip/i.test(type) || /\.gz$/i.test(new URL(current).pathname)) {
       // Gzipped files such as sitemap.xml.gz (not Content-Encoding, which fetch already decodes).
       try {

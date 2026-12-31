@@ -159,3 +159,57 @@ test('rubric: render-canonical is high and render-lang low; both belong to the r
   assert.equal(s.findings.find((f) => f.check === 'render-lang').severity, 'low');
   assert.equal(s.coverage.notRun.some((g) => g.name.startsWith('Rendering')), false);
 });
+
+test('parser: markup inside quoted attribute values is not a tag; hidden images take no space', () => {
+  const p = parseHtml(`<html><head><meta name="description" content="Prices < 10 and > 5"></head><body><button data-code="<img src={product.imageUrl}>">Copy</button><img src="/a.jpg" alt="a" style="display: none;"><img src="/b.jpg" alt="b" hidden><img src="/c.jpg" alt="c"></body></html>`, 'https://x.test/');
+  assert.equal(p.imgs.length, 3);
+  assert.equal(p.description, 'Prices < 10 and > 5');
+  assert.deepEqual(p.imgs.map((i) => classifyImage(i)), ['fill', 'fill', 'unsized']);
+});
+
+test('structured data: url-only variants and itemReviewed are not checked as products', async () => {
+  const { checkStructuredData } = await import('../lib/schema.mjs');
+  const group = { '@context': 'https://schema.org', '@type': 'ProductGroup', name: 'Coat', hasVariant: [{ '@type': 'Product', url: 'https://x.test/coat?size=s' }, { url: 'https://x.test/coat?size=m' }] };
+  assert.deepEqual(checkStructuredData(group).required, []);
+  const rating = { '@context': 'https://schema.org', '@type': 'Organization', name: 'X', aggregateRating: { '@type': 'AggregateRating', ratingValue: 4, itemReviewed: { '@type': 'Product', name: 'Coat' } } };
+  assert.deepEqual(checkStructuredData(rating).required, []);
+  const bad = { '@context': 'https://schema.org', '@type': 'Product', name: 'Coat', url: 'https://x.test/coat' };
+  assert.equal(checkStructuredData(bad).required.length, 1);
+});
+
+test('images: Vue/Alpine templates are skipped, a bound :alt counts, hidden images need no alt', async () => {
+  const { pageContentChecks } = await import('../lib/checks/page.mjs');
+  const html = '<html lang="en"><head><title>T</title></head><body><main><h1>T</h1><img :src="item.image" :alt="item.name"><img src="/a.jpg" :alt="title" width="1" height="1"><img src="/t.gif" style="display:none"><img src="/b.jpg" alt="b" width="2" height="2"></main></body></html>';
+  const p = parseHtml(html, 'https://x.test/');
+  const out = [];
+  const add = (check, url, result, detail) => out.push({ check, result, detail });
+  pageContentChecks({ add, f: { url: 'https://x.test/', status: 200, headers: new Headers(), body: html }, p, dir: snippetDirectives(p.robotsMeta), headerCanonical: null, canonicalAbs: null });
+  const alt = out.find((r) => r.check === 'images-alt');
+  assert.equal(alt.result, 'pass', alt.detail);
+  assert.match(alt.detail, /^3 <img>/);
+  assert.equal(out.find((r) => r.check === 'images-size').result, 'pass');
+});
+
+test('tech: Statamic (laravel.com) is detected as Laravel', async () => {
+  const { detectTech } = await import('../lib/tech.mjs');
+  const t = detectTech('<html><head><script src="/build/assets/app.js"></script></head></html>', { 'x-powered-by': 'Statamic' });
+  assert.equal(t.stack, 'laravel');
+});
+
+test('parser: a meta tag with both name and property (gov.uk) is found under either', () => {
+  const p = parseHtml('<html><head><meta name="title" property="og:title" content="Welcome"><meta name="description" property="og:description" content="Desc"></head></html>', 'https://x.test/');
+  assert.equal(p.og.title, 'Welcome');
+  assert.equal(p.og.description, 'Desc');
+  assert.equal(p.description, 'Desc');
+});
+
+test('structured data: a block without @context says "missing"', async () => {
+  const { checkStructuredData } = await import('../lib/schema.mjs');
+  assert.deepEqual(checkStructuredData({ aggregateRating: { '@type': 'AggregateRating', ratingValue: 4 } }).context, ['@context is missing (expected https://schema.org)']);
+  assert.deepEqual(checkStructuredData({ '@context': 'https://schema.org', '@type': 'Thing' }).context, []);
+});
+
+test('parser: a heading filled by v-text or x-text is not empty', () => {
+  const p = parseHtml(`<html><body><h1>T</h1><h3 class="x" v-text='modal.title'></h3><h2 x-text="name"></h2><h2><number-flow value="5"></number-flow></h2><h2></h2></body></html>`, 'https://x.test/');
+  assert.deepEqual(p.headings.map((h) => h.text), ['T', '{modal.title}', '{name}', '{<number-flow>}', '']);
+});
