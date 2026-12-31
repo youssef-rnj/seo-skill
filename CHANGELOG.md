@@ -5,6 +5,27 @@ scores are not comparable with older ones without re-scoring the old evidence.
 
 ## Unreleased
 
+- Fixes from an accuracy check on 27 public sites, written up in
+  [benchmarks/results/accuracy.md](benchmarks/results/accuracy.md). 15 of the 124 findings were wrong in whole or
+  in part, and 3 sites could not be audited:
+  - large sitemaps (gov.uk, odoo.com, webflow.com) crashed the checker with "Maximum call stack size exceeded";
+  - response headers over 16 KB (webflow.com), which Node's `fetch` refuses, made pages look unreachable. They
+    are now read with `node:http` and a 256 KB limit; a hreflang target that could not be fetched at all is no
+    longer a failure;
+  - a sitemap served as `application/octet-stream` (medium.com) was reported unreachable;
+  - a 403 for a made-up URL failed `soft-404`. Google treats every 4xx except 429 as not found, so it passes,
+    and bot protection on that probe is not verified;
+  - `<meta name="title" property="og:title">` (gov.uk, webflow.com) hid the Open Graph tag;
+  - Vue and Alpine templates (`<img :src="…" :alt="…">`, `<h3 v-text="…">`) counted as images without
+    alt or empty headings, and so did a heading holding a web component (`<number-flow>`);
+  - markup inside a quoted attribute, such as a copy button's `data-code="<img …>"`, was read as a tag;
+  - hidden images (`display:none`, `hidden`) counted as unsized or missing alt;
+  - a Product listed only by `url` in `hasVariant` (as in Google's variant examples) or named as the
+    `itemReviewed` of a rating was reported as missing offers;
+  - an HTML page at `/sitemap.xml` was reported as a broken sitemap instead of "no sitemap found";
+  - Statamic sites (laravel.com) are detected as Laravel.
+  These only remove wrong findings, so the rubric stays v6; a site that had one of them scores higher.
+
 - Render pass: `render-canonical` and `render-lang` compare the canonical and `<html lang>` of the server HTML
   with the page after JavaScript. A canonical that JavaScript changes, removes or doubles is a high finding
   (Google: conflicting or multiple canonicals "may lead to unexpected results"); a changed lang is low

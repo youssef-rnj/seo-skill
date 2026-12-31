@@ -82,7 +82,8 @@ export function hreflangIssues(pages) {
       for (const h of p.hreflang) {
         if (!h.href || h.href === p.url) continue;
         const a = pages.get(h.href);
-        if (!a || a.status === 429) {
+        // Not fetched, rate limited, or no answer at all (network error): unknown, never a failure.
+        if (!a || !a.status || a.status === 429) {
           out.unknownTargets++;
           continue;
         }

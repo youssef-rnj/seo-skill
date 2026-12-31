@@ -54,7 +54,7 @@ of every response (`--save-html DIR` keeps the HTML itself). Keep them with the 
 |---|---|
 | `status`, `redirect-chain`, `redirect-temporary`, `host-variant` | Indexable pages 200; one permanent hop (301/308) from http/www and old URLs; removed pages 404/410 |
 | `redirect-map` (`--redirect-map FILE`) | Each `old new` line: first hop 301/308, one hop, ends at `new`, final 200 |
-| `soft-404` | A made-up URL answers 404 or 410 |
+| `soft-404` | A made-up URL answers 404, 410 or another 4xx except 429. Google: "All 4xx errors, except 429, are treated the same" (content doesn't exist; https://developers.google.com/search/docs/crawling-indexing/http-network-errors). Bot protection on the probe is not verified |
 | `canonical`, `canonical-target` | One canonical, equal to the final URL (absolute recommended); a canonical pointing elsewhere targets a live, indexable, self-canonical page |
 | `indexable`, `snippet`, `data-nosnippet` | No unexpected `noindex`, `nosnippet` or `max-snippet:0` (meta or `X-Robots-Tag`) |
 | `robots.txt`, `robots-blocked`, `robots-resources`, `ai-robots` | Reachable; key URLs and the site's scripts/stylesheets allowed for `*` and Googlebot; every documented search crawler allowed |
@@ -67,7 +67,7 @@ of every response (`--save-html DIR` keeps the HTML itself). Keep them with the 
 | `raw-text` | The server HTML contains the page text (not built only by JavaScript) |
 | `json-ld`, `json-ld-none`, `json-ld-required`, `article-markup` | Every block parses; required properties for the rich-result type; articles name author and date |
 | `pagination` | Page 2+ of a series keeps its own canonical |
-| `images-alt`, `images-size` | `alt` attribute present; size reserved (width/height, or fill/absolute). CSS-sized images need the render pass |
+| `images-alt`, `images-size` | `alt` attribute present; size reserved (width/height, or fill/absolute/hidden). CSS-sized images need the render pass |
 | `internal-link` (`--links`), `external-link` (`--external`) | Links answer 200; failures name the page and the raw `href`. External 401/403/429/5xx are "could not verify", never broken |
 | `facts-*` (`--facts`) | JSON-LD name, phone, address and sameAs match `seo/facts.md`; phone visible in the page |
 | `tech`, `languages`, `llms.txt`, `lcp-image`, `duplicate-responsive`, `meta-refresh`, `semantic-main`, `hreflang-x-default` | Information only |

@@ -34,6 +34,12 @@ right; findings quoted anywhere must be checked on the evidence first. Latest sn
 Add a site only if it is public, you may audit it, and it represents an architecture not yet covered. Be polite:
 keep `--limit 10 --delay 1000`.
 
+## 3. Accuracy check (manual, dated)
+
+The live snapshots count findings; they don't say whether the findings are right. For that, every failing
+finding of a run on 27 public sites was compared by hand with at least one of its pages, and the wrong ones were
+fixed. The result, with what was wrong and the limits of the review: [results/accuracy.md](results/accuracy.md) (2026-12-31).
+
 ## Not covered
 
 - Search-engine outcomes (indexing, rankings, AI citations): the scripts cannot observe them.

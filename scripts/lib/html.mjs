@@ -57,7 +57,8 @@ export function snippetDirectives(values) {
 // sized by classes or inline styles are probably safe but unverified without rendering.
 export function classifyImage(a) {
   if (a.width && a.height) return 'sized';
-  if (a['data-nimg'] === 'fill' || /position\s*:\s*absolute/i.test(a.style || '')) return 'fill';
+  // fill and absolutely positioned images, and hidden ones (display:none, the hidden attribute), take no space in the flow.
+  if (a['data-nimg'] === 'fill' || /position\s*:\s*absolute|display\s*:\s*none/i.test(a.style || '') || 'hidden' in a) return 'fill';
   const cls = a.class || '';
   const style = a.style || '';
   const styleSized = /(^|;)\s*(height|aspect-ratio)\s*:/i.test(style) && /(^|;)\s*width\s*:/i.test(style);
@@ -124,15 +125,25 @@ export function responsiveBlocks(html) {
   return out;
 }
 
+// Markup inside a quoted attribute value is text, not a tag: a copy button's data-code="<img src={url}>" must not
+// count as an image. Browsers read the value up to its closing quote, so the < and > inside it are escaped here
+// (attrs() decodes them back). Each alternative starts with a different character, so the scan stays linear.
+function quoteTagsInAttributes(html) {
+  return html.replace(/<[a-zA-Z][^\s>\/]*(?:[^>"']|"[^"]*"|'[^']*')*>/g, (tag) =>
+    tag.indexOf('<', 1) === -1 ? tag : tag.replace(/"[^"]*"|'[^']*'/g, (q) => q.replace(/</g, '&lt;').replace(/>/g, '&gt;')),
+  );
+}
+
 export function parseHtml(raw, baseUrl) {
   // Tags inside HTML comments, <script>, <style> and <template> are not part of the page: a commented-out
   // <meta name="robots" content="noindex"> or a string in a script must never count as a tag. JSON-LD and script
   // sources are read from the uncommented HTML; everything else from the markup without those blocks.
   const uncommented = raw.replace(/<!--[\s\S]*?-->/g, ' ');
-  const html = uncommented.replace(/<script\b[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[\s\S]*?<\/style>/gi, ' ').replace(/<template\b[\s\S]*?<\/template>/gi, ' ');
+  const html = quoteTagsInAttributes(uncommented.replace(/<script\b[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[\s\S]*?<\/style>/gi, ' ').replace(/<template\b[\s\S]*?<\/template>/gi, ' '));
   const metas = [...html.matchAll(/<meta\b[^>]*>/gi)].map((m) => attrs(m[0]));
   const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => attrs(m[0]));
-  const meta = (key) => metas.find((a) => (a.name || a.property || '').toLowerCase() === key)?.content;
+  // name and property are both checked: gov.uk writes <meta name="title" property="og:title" content="…">.
+  const meta = (key) => metas.find((a) => (a.name || '').toLowerCase() === key || (a.property || '').toLowerCase() === key)?.content;
   const rel = (a) => (a.rel || '').toLowerCase().split(/\s+/);
   const titleMatch = html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
   const htmlTag = html.match(/<html\b[^>]*>/i)?.[0];
@@ -170,10 +181,13 @@ export function parseHtml(raw, baseUrl) {
   const text = visibleText(uncommented);
   const headings = [...body.matchAll(/<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/gi)].map((m) => {
     const a = attrs(`<h ${m[2]}>`);
+    // A custom element inside (<number-flow>, any tag with a hyphen) renders its own content when the page runs.
+    const custom = m[3].match(/<([a-z][a-z0-9]*-[a-z0-9-]*)\b/i)?.[1];
     return {
       level: Number(m[1]),
-      // Text, or the alt text of an image inside it, or an aria-label: all count as an accessible name.
-      text: (decode(stripNonContent(m[3]).replace(/<img\b[^>]*>/gi, (t) => ` ${attrs(t).alt ?? ''} `).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() || a['aria-label'] || '').trim(),
+      // Text, or the alt text of an image inside it, or an aria-label: all count as an accessible name. A Vue or Alpine
+      // binding (v-text, v-html, x-text, x-html) fills it when the page runs: shown as {binding}, not as empty.
+      text: (decode(stripNonContent(m[3]).replace(/<img\b[^>]*>/gi, (t) => ` ${attrs(t).alt ?? ''} `).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() || a['aria-label'] || (['v-text', 'v-html', 'x-text', 'x-html'].map((k) => a[k]).find(Boolean) ? `{${['v-text', 'v-html', 'x-text', 'x-html'].map((k) => a[k]).find(Boolean)}}` : custom ? `{<${custom}>}` : '')).trim(),
       hidden: /(^|\s)(sr-only|visually-hidden|screen-reader-text|hidden)(\s|$)/.test(a.class || '') || 'hidden' in a,
     };
   });
